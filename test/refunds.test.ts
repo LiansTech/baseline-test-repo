@@ -292,6 +292,34 @@ describe('OrderService.cancel after refunds', () => {
     expect(snapshot(app, order.id)).toEqual(before);
   });
 
+  it.each([
+    [
+      'pending',
+      (app: ReturnType<typeof services>) =>
+        app.orders.create({ lines: [{ sku: 'A', quantity: 2 }] }),
+    ],
+    [
+      'partially refunded',
+      (app: ReturnType<typeof services>) => {
+        const order = paidOrder(app, [{ sku: 'A', quantity: 2 }]);
+        app.orders.refund(order.id, { lines: [{ sku: 'A', quantity: 1 }] });
+        return order;
+      },
+    ],
+  ])('refuses to cancel a %s order twice with 409', (_, place) => {
+    const app = services();
+    // Another order holds stock too, so a second release would eat into it.
+    app.orders.create({ lines: [{ sku: 'A', quantity: 3 }] });
+    const order = place(app);
+    app.orders.cancel(order.id);
+    expect(app.inventory.levels()).toEqual(
+      expect.arrayContaining([{ sku: 'A', onHand: 10, reserved: 3 }]),
+    );
+    const before = snapshot(app, order.id);
+    expect(() => app.orders.cancel(order.id)).toThrow(ConflictError);
+    expect(snapshot(app, order.id)).toEqual(before);
+  });
+
   it('refuses to refund a cancelled order after a partial refund', () => {
     const app = services();
     const order = paidOrder(app, [{ sku: 'A', quantity: 2 }]);

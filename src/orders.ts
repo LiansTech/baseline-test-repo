@@ -141,8 +141,8 @@ export class OrderService {
   /** Cancels the order and gives back the reserved stock that hasn't been refunded already. */
   cancel(id: string): Order {
     const order = this.#stored(id);
-    if (order.status === 'refunded') {
-      throw new ConflictError(`order ${id} is refunded; it can't be cancelled`);
+    if (order.status === 'refunded' || order.status === 'cancelled') {
+      throw new ConflictError(`order ${id} is ${order.status}; it can't be cancelled`);
     }
     const refunded = this.#refundedQuantities(id);
     for (const line of order.lines) {
