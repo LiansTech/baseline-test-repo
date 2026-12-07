@@ -166,4 +166,17 @@ describe('HTTP API', () => {
       }
     });
   });
+
+  it('answers 404 for an order id that does not exist', async () => {
+    const { request } = await start();
+    const attempts = [
+      request('GET', '/orders/ord_999'),
+      request('POST', '/orders/ord_999/pay'),
+      request('POST', '/orders/ord_999/coupon', { code: 'SAVE10' }),
+      request('POST', '/orders/ord_999/cancel'),
+    ];
+    for (const response of await Promise.all(attempts)) {
+      expect(response).toMatchObject({ status: 404, body: { error: 'order ord_999 not found' } });
+    }
+  });
 });
