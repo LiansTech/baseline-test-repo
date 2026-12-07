@@ -49,6 +49,55 @@ describe('HTTP API', () => {
     });
   });
 
+  it('applies a coupon and answers with the order, shaped like GET /orders/:id', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', {
+      lines: [
+        { sku: 'A', quantity: 2 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    const fresh = await request('GET', '/orders/ord_1');
+    expect(fresh.body).toMatchObject({ couponCode: null, discountCents: 0 });
+
+    const applied = await request('POST', '/orders/ord_1/coupon', { code: 'save10' });
+    expect(applied.status).toBe(200);
+    expect(applied.body).toMatchObject({
+      couponCode: 'SAVE10',
+      subtotalCents: 2250,
+      discountCents: 225,
+      taxCents: 164,
+      totalCents: 2189,
+      total: '$21.89',
+    });
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(applied.body);
+    expect(Object.keys(applied.body).sort()).toEqual(Object.keys(fresh.body).sort());
+  });
+
+  it('refuses coupons it cannot apply', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 1 }] });
+    const before = (await request('GET', '/orders/ord_1')).body;
+
+    const refused = [undefined, null, [], {}, { code: 10 }, { code: 'NOPE' }, { code: 'FIVEOFF' }];
+    for (const body of refused) {
+      const res = await request('POST', '/orders/ord_1/coupon', body);
+      expect(res.status).toBe(400);
+      expect(res.body).toHaveProperty('error');
+    }
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(before);
+
+    expect((await request('POST', '/orders/ord_1/coupon', { code: 'SAVE10' })).status).toBe(200);
+    expect((await request('POST', '/orders/ord_1/coupon', { code: 'SAVE10' })).status).toBe(409);
+
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 3 }] });
+    await request('POST', '/orders/ord_2/pay');
+    expect((await request('POST', '/orders/ord_2/coupon', { code: 'FIVEOFF' })).status).toBe(409);
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 3 }] });
+    await request('POST', '/orders/ord_3/cancel');
+    expect((await request('POST', '/orders/ord_3/coupon', { code: 'FIVEOFF' })).status).toBe(409);
+  });
+
   it('maps errors to status codes', async () => {
     const { request } = await start();
     expect((await request('POST', '/orders', { lines: [{ sku: 'C', quantity: 1 }] })).status).toBe(

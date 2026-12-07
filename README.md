@@ -19,7 +19,8 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `src/money.ts`     | Money as whole cents, formatting and percentages           |
 | `src/catalog.ts`   | Products by SKU                                            |
 | `src/inventory.ts` | Stock on hand and reserved per SKU                         |
-| `src/pricing.ts`   | Order totals and tax                                       |
+| `src/pricing.ts`   | Order totals, discount and tax                             |
+| `src/coupons.ts`   | The coupon codes and what each takes off                   |
 | `src/orders.ts`    | Placing orders and moving them through their lifecycle     |
 | `src/http.ts`      | The routes, and how errors map to status codes             |
 | `src/app.ts`       | Wires the services and the server together; the demo seed |
@@ -34,7 +35,17 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
+| `POST /orders/:id/coupon` | Applies one coupon to a pending order: `{ "code": "SAVE10" }` |
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
+
+Coupon codes match without regard to case and are stored in upper case. An
+order takes at most one, and only while it is pending. The discount comes off
+the subtotal before tax.
+
+| Code      | Discount                                                  |
+| --------- | --------------------------------------------------------- |
+| `SAVE10`  | 10% of the subtotal, rounded to the nearest cent          |
+| `FIVEOFF` | $5.00 off a subtotal of at least $20.00                   |
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.
