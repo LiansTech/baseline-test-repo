@@ -36,5 +36,11 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
 
+`POST /orders` takes an optional `Idempotency-Key` header (1 to 255
+characters) that makes the call safe to retry. Repeating a request with the
+same key and the same lines answers 201 with the order the first call placed,
+without placing another; the same key with different lines answers 409. An
+empty or over-long key answers 400.
+
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.
