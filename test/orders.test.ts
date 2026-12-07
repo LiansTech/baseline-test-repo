@@ -99,4 +99,9 @@ describe('OrderService lifecycle', () => {
     orders.create({ lines: [{ sku: 'B', quantity: 1 }] });
     expect(orders.list().map((o) => o.id)).toEqual(['ord_1', 'ord_2']);
   });
+
+  it('throws NotFoundError for an unknown order', () => {
+    const { orders } = services();
+    expect(() => orders.get('nope')).toThrow(NotFoundError);
+  });
 });
