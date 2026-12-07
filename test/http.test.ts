@@ -49,6 +49,16 @@ describe('HTTP API', () => {
     });
   });
 
+  it('answers 409 when cancelling a cancelled order', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 1 }] });
+    await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 2 }] });
+    expect((await request('POST', '/orders/ord_1/cancel')).status).toBe(200);
+    expect((await request('POST', '/orders/ord_1/cancel')).status).toBe(409);
+    expect((await request('GET', '/orders/ord_1')).body).toMatchObject({ status: 'cancelled' });
+    expect((await request('GET', '/products/B')).body).toMatchObject({ available: 1 });
+  });
+
   it('maps errors to status codes', async () => {
     const { request } = await start();
     expect((await request('POST', '/orders', { lines: [{ sku: 'C', quantity: 1 }] })).status).toBe(

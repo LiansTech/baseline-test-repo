@@ -111,6 +111,9 @@ export class OrderService {
   /** Cancels the order and gives its reserved stock back. */
   cancel(id: string): Order {
     const order = this.#stored(id);
+    if (order.status === 'cancelled') {
+      throw new ConflictError(`order ${id} is already cancelled`);
+    }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
   }
