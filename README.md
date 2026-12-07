@@ -21,6 +21,7 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `src/inventory.ts` | Stock on hand and reserved per SKU                         |
 | `src/pricing.ts`   | Order totals and tax                                       |
 | `src/orders.ts`    | Placing orders and moving them through their lifecycle     |
+| `src/order-input.ts` | Checks the shape of a `POST /orders` body               |
 | `src/http.ts`      | The routes, and how errors map to status codes             |
 | `src/app.ts`       | Wires the services and the server together; the demo seed |
 
@@ -37,4 +38,7 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
-404 for something missing, 409 for a clash with the current state.
+404 for something missing, 409 for a clash with the current state. A
+malformed `POST /orders` body also lists every problem it found:
+`{ "error": "invalid order", "details": [{ "path", "message" }] }`, where
+`path` names the field, such as `lines[0].quantity`.
