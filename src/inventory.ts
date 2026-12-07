@@ -14,7 +14,10 @@ function assertQuantity(quantity: number): void {
   }
 }
 
-/** Stock per SKU. An order reserves units when it is placed and releases them if cancelled. */
+/**
+ * Stock per SKU. An order reserves units when it is placed, releases them if
+ * cancelled and takes them out of stock when it ships.
+ */
 export class Inventory {
   #levels = new Map<string, StockLevel>();
 
@@ -59,6 +62,24 @@ export class Inventory {
     assertQuantity(quantity);
     const level = this.#level(sku);
     level.reserved = Math.max(0, level.reserved - quantity);
+  }
+
+  /**
+   * Takes shipped units out of the warehouse: for every line, `onHand` and
+   * `reserved` both drop by its quantity. Every line or none.
+   */
+  ship(lines: ReadonlyArray<{ sku: string; quantity: number }>): void {
+    for (const { sku, quantity } of lines) {
+      assertQuantity(quantity);
+      if (this.level(sku).reserved < quantity) {
+        throw new ConflictError(`cannot ship ${quantity} of ${sku}: not that many reserved`);
+      }
+    }
+    for (const { sku, quantity } of lines) {
+      const level = this.#level(sku);
+      level.onHand -= quantity;
+      level.reserved -= quantity;
+    }
   }
 
   #level(sku: string): StockLevel {

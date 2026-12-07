@@ -24,6 +24,7 @@ describe('OrderService.create', () => {
       taxCents: 182,
       totalCents: 2432,
       createdAt: '2026-01-01T12:00:00.000Z',
+      shippedAt: null,
     });
     expect(order.lines[0]).toEqual({
       sku: 'A',
@@ -91,6 +92,40 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(0);
     expect(orders.cancel(id).status).toBe('cancelled');
     expect(inventory.available('B')).toBe(3);
+  });
+
+  it('ships a paid order and takes its units out of stock', () => {
+    let now = new Date('2026-01-01T12:00:00.000Z');
+    const { orders, inventory } = createApp({ seed: structuredClone(TEST_SEED), now: () => now });
+    const { id } = orders.create({
+      lines: [
+        { sku: 'A', quantity: 4 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    orders.pay(id);
+    now = new Date('2026-01-02T09:30:00.000Z');
+    const shipped = orders.ship(id);
+    expect(shipped).toMatchObject({
+      status: 'shipped',
+      shippedAt: '2026-01-02T09:30:00.000Z',
+      updatedAt: '2026-01-02T09:30:00.000Z',
+    });
+    expect(orders.get(id)).toEqual(shipped);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 6, reserved: 0 });
+    expect(inventory.level('B')).toEqual({ sku: 'B', onHand: 2, reserved: 0 });
+    expect(inventory.available('A')).toBe(6);
+    expect(inventory.available('B')).toBe(2);
+  });
+
+  it('leaves other orders\' reservations alone when shipping', () => {
+    const { orders, inventory } = services();
+    const shipped = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    orders.create({ lines: [{ sku: 'A', quantity: 3 }] });
+    orders.pay(shipped.id);
+    orders.ship(shipped.id);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 8, reserved: 3 });
+    expect(inventory.available('A')).toBe(5);
   });
 
   it('lists orders oldest first', () => {

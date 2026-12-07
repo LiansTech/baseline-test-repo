@@ -49,6 +49,71 @@ describe('HTTP API', () => {
     });
   });
 
+  it('ships a paid order and answers with it, shaped like GET /orders/:id', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 2 }] });
+    await request('POST', '/orders/ord_1/pay');
+
+    const shipped = await request('POST', '/orders/ord_1/ship');
+    expect(shipped.status).toBe(200);
+    expect(shipped.body).toMatchObject({ id: 'ord_1', status: 'shipped', total: '$5.41' });
+    expect(new Date(shipped.body.shippedAt as string).toISOString()).toBe(shipped.body.shippedAt);
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(shipped.body);
+    expect((await request('GET', '/products/B')).body).toMatchObject({ available: 1 });
+  });
+
+  it('carries shippedAt as null until the order ships', async () => {
+    const { request } = await start();
+    const created = await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    expect(created.body).toMatchObject({ shippedAt: null });
+    const paid = await request('POST', '/orders/ord_1/pay');
+    expect(paid.body).toMatchObject({ shippedAt: null });
+  });
+
+  it('refuses to ship an order that is not paid, and changes nothing', async () => {
+    const { app, request } = await start();
+    // ord_1 stays pending, ord_2 is cancelled, ord_3 is shipped already.
+    for (let i = 0; i < 3; i++) {
+      await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    }
+    await request('POST', '/orders/ord_2/cancel');
+    await request('POST', '/orders/ord_3/pay');
+    await request('POST', '/orders/ord_3/ship');
+
+    for (const id of ['ord_1', 'ord_2', 'ord_3']) {
+      const before = (await request('GET', `/orders/${id}`)).body;
+      const stockBefore = app.inventory.levels();
+      const res = await request('POST', `/orders/${id}/ship`);
+      expect(res.status).toBe(409);
+      expect((await request('GET', `/orders/${id}`)).body).toEqual(before);
+      expect(app.inventory.levels()).toEqual(stockBefore);
+    }
+  });
+
+  it('refuses to cancel a shipped or cancelled order, and changes nothing', async () => {
+    const { app, request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 3 }] });
+    await request('POST', '/orders/ord_1/pay');
+    await request('POST', '/orders/ord_1/ship');
+    await request('POST', '/orders/ord_2/cancel');
+
+    for (const id of ['ord_1', 'ord_2']) {
+      const before = (await request('GET', `/orders/${id}`)).body;
+      const stockBefore = app.inventory.levels();
+      const res = await request('POST', `/orders/${id}/cancel`);
+      expect(res.status).toBe(409);
+      expect((await request('GET', `/orders/${id}`)).body).toEqual(before);
+      expect(app.inventory.levels()).toEqual(stockBefore);
+    }
+  });
+
+  it('answers 404 for an unknown order', async () => {
+    const { request } = await start();
+    expect((await request('GET', '/orders/ord_404')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_404/ship')).status).toBe(404);
+  });
+
   it('maps errors to status codes', async () => {
     const { request } = await start();
     expect((await request('POST', '/orders', { lines: [{ sku: 'C', quantity: 1 }] })).status).toBe(

@@ -1,10 +1,10 @@
 import type { Catalog } from './catalog.ts';
-import { ConflictError, ValidationError } from './errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from './errors.ts';
 import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
 
-export type OrderStatus = 'pending' | 'paid' | 'cancelled';
+export type OrderStatus = 'pending' | 'paid' | 'shipped' | 'cancelled';
 
 export interface OrderLine {
   sku: string;
@@ -21,6 +21,8 @@ export interface Order extends Totals {
   lines: OrderLine[];
   createdAt: string;
   updatedAt: string;
+  /** When the order shipped (ISO 8601); null until then. */
+  shippedAt: string | null;
 }
 
 export interface NewOrder {
@@ -86,6 +88,7 @@ export class OrderService {
       ...totals(lines, this.#deps.taxRateBasisPoints),
       createdAt: now,
       updatedAt: now,
+      shippedAt: null,
     };
     this.#orders.set(order.id, order);
     return structuredClone(order);
@@ -108,16 +111,32 @@ export class OrderService {
     return this.#update(order, { status: 'paid' });
   }
 
-  /** Cancels the order and gives its reserved stock back. */
+  /** Ships a paid order: its reserved units leave the warehouse. */
+  ship(id: string): Order {
+    const order = this.#stored(id);
+    if (order.status !== 'paid') {
+      throw new ConflictError(`order ${id} is ${order.status}; only a paid order can be shipped`);
+    }
+    this.#deps.inventory.ship(order.lines);
+    const now = this.#deps.now().toISOString();
+    return this.#update(order, { status: 'shipped', shippedAt: now });
+  }
+
+  /** Cancels a pending or paid order and gives its reserved stock back. */
   cancel(id: string): Order {
     const order = this.#stored(id);
+    if (order.status !== 'pending' && order.status !== 'paid') {
+      throw new ConflictError(
+        `order ${id} is ${order.status}; only a pending or paid order can be cancelled`,
+      );
+    }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
   }
 
   #stored(id: string): Order {
     const order = this.#orders.get(id);
-    if (!order) throw new Error(`order ${id} not found`);
+    if (!order) throw new NotFoundError(`order ${id} not found`);
     return order;
   }
 
