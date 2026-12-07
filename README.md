@@ -27,6 +27,8 @@ Node 23.6 or later runs the TypeScript sources directly.
 
 ## API
 
+Request and response shapes and status codes: [docs/api.md](docs/api.md).
+
 | Method and path           | Does                                       |
 | ------------------------- | ------------------------------------------ |
 | `GET /health`             | `{ "ok": true }`                           |
