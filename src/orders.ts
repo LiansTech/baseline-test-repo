@@ -45,6 +45,15 @@ export interface OrderServiceDeps {
  * applied lazily, whenever the order is read or acted on, and by `expireDue`,
  * so an overdue order never shows up as pending.
  */
+/**
+ * The longest pending window an order may have. A JavaScript date tops out at
+ * 8.64e15 ms past the epoch; capping the window at half of that leaves the
+ * other half for the clock, so `createdAt + window` is a valid date for any
+ * clock before roughly the year 138,000. That is still "never expires" for
+ * every practical purpose.
+ */
+export const MAX_ORDER_TTL_MINUTES = 8.64e15 / 2 / 60_000;
+
 export class OrderService {
   #orders = new Map<string, Order>();
   #nextId = 1;
@@ -52,8 +61,10 @@ export class OrderService {
 
   constructor(deps: OrderServiceDeps) {
     const ttl = deps.orderTtlMinutes;
-    if (!Number.isFinite(ttl) || ttl <= 0) {
-      throw new RangeError(`orderTtlMinutes must be a positive number, not ${ttl}`);
+    if (!Number.isFinite(ttl) || ttl <= 0 || ttl > MAX_ORDER_TTL_MINUTES) {
+      throw new RangeError(
+        `orderTtlMinutes must be a positive number no larger than ${MAX_ORDER_TTL_MINUTES}, not ${ttl}`,
+      );
     }
     this.#deps = { now: () => new Date(), ...deps };
   }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, type AppOptions } from '../src/app.ts';
 import { ConflictError } from '../src/errors.ts';
+import { MAX_ORDER_TTL_MINUTES } from '../src/orders.ts';
 import { startApp, TEST_SEED } from './helpers.ts';
 
 const START = Date.parse('2026-01-01T12:00:00.000Z');
@@ -50,6 +51,18 @@ describe('order expiry window', () => {
     for (const orderTtlMinutes of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => services({ orderTtlMinutes })).toThrow(RangeError);
     }
+  });
+
+  it('refuses a window too large for an expiry date to be represented', () => {
+    for (const orderTtlMinutes of [MAX_ORDER_TTL_MINUTES + 1, Number.MAX_SAFE_INTEGER]) {
+      expect(() => services({ orderTtlMinutes })).toThrow(RangeError);
+    }
+  });
+
+  it('still places orders with the largest window it accepts', () => {
+    const { orders } = services({ orderTtlMinutes: MAX_ORDER_TTL_MINUTES });
+    const order = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    expect(Date.parse(order.expiresAt)).toBe(START + MAX_ORDER_TTL_MINUTES * MINUTE);
   });
 });
 
