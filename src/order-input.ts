@@ -18,11 +18,9 @@ export function parseNewOrder(body: unknown): NewOrder {
   } else if (body.lines.length === 0) {
     details.push({ path: 'lines', message: 'must have at least one line' });
   } else {
-    body.lines.forEach((line: unknown, i) => {
-      if (!isRecord(line)) {
-        details.push({ path: `lines[${i}]`, message: 'must be an object' });
-        return;
-      }
+    body.lines.forEach((entry: unknown, i) => {
+      // A line that is not an object has neither field, so both are reported.
+      const line: Record<string, unknown> = isRecord(entry) ? entry : {};
       if (typeof line.sku !== 'string' || line.sku.length === 0) {
         details.push({ path: `lines[${i}].sku`, message: 'must be a non-empty string' });
       }

@@ -149,7 +149,8 @@ describe('HTTP API', () => {
       expect(details).toEqual([
         { path: 'lines[0].sku', message: 'must be a non-empty string' },
         { path: 'lines[0].quantity', message: 'must be a positive whole number' },
-        { path: 'lines[1]', message: 'must be an object' },
+        { path: 'lines[1].sku', message: 'must be a non-empty string' },
+        { path: 'lines[1].quantity', message: 'must be a positive whole number' },
         { path: 'lines[3].sku', message: 'must be a non-empty string' },
         { path: 'lines[3].quantity', message: 'must be a positive whole number' },
       ]);
