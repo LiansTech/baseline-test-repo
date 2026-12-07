@@ -198,6 +198,29 @@ describe('expiry when an order is read or acted on', () => {
   });
 });
 
+describe('expiry when a new order is placed', () => {
+  it('frees stock held by a due order that nothing has read or swept', () => {
+    const { orders, inventory, time } = services();
+    const { id } = orders.create({ lines: [{ sku: 'B', quantity: 3 }] });
+    time.at(31);
+    const next = orders.create({ lines: [{ sku: 'B', quantity: 3 }] });
+    expect(next.status).toBe('pending');
+    expect(next.createdAt).toBe(next.updatedAt);
+    expect(next.createdAt).toBe('2026-01-01T12:31:00.000Z');
+    expect(orders.get(id)).toMatchObject({ status: 'expired', updatedAt: '2026-01-01T12:30:00.000Z' });
+    expect(inventory.level('B').reserved).toBe(3);
+    expect(orders.expireDue()).toEqual([]);
+  });
+
+  it('still refuses stock held by an order that is not yet due', () => {
+    const { orders, inventory, time } = services();
+    orders.create({ lines: [{ sku: 'B', quantity: 3 }] });
+    time.at(30, -1);
+    expect(() => orders.create({ lines: [{ sku: 'B', quantity: 1 }] })).toThrow(ConflictError);
+    expect(inventory.level('B').reserved).toBe(3);
+  });
+});
+
 describe('HTTP: order expiry', () => {
   let running: Awaited<ReturnType<typeof startApp>> | undefined;
 

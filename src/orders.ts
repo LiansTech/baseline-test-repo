@@ -39,13 +39,6 @@ export interface OrderServiceDeps {
 }
 
 /**
- * Places orders and moves them through their lifecycle. Callers get copies.
- *
- * A pending order expires once the clock reaches its `expiresAt`. Expiry is
- * applied lazily, whenever the order is read or acted on, and by `expireDue`,
- * so an overdue order never shows up as pending.
- */
-/**
  * The longest pending window an order may have. A JavaScript date tops out at
  * 8.64e15 ms past the epoch; capping the window at half of that leaves the
  * other half for the clock, so `createdAt + window` is a valid date for any
@@ -54,6 +47,14 @@ export interface OrderServiceDeps {
  */
 export const MAX_ORDER_TTL_MINUTES = 8.64e15 / 2 / 60_000;
 
+/**
+ * Places orders and moves them through their lifecycle. Callers get copies.
+ *
+ * A pending order expires once the clock reaches its `expiresAt`. Expiry is
+ * applied lazily, whenever the order is read or acted on, before a new order
+ * reserves stock, and by `expireDue`, so an overdue order never shows up as
+ * pending or holds stock a new order needs.
+ */
 export class OrderService {
   #orders = new Map<string, Order>();
   #nextId = 1;
@@ -92,6 +93,10 @@ export class OrderService {
       };
     });
 
+    // Overdue orders give their stock back first, so it is free for this one.
+    const now = this.#deps.now();
+    this.#expireAllDue(now);
+
     const reserved: OrderLine[] = [];
     try {
       for (const line of lines) {
@@ -103,7 +108,6 @@ export class OrderService {
       throw err;
     }
 
-    const now = this.#deps.now();
     const expiresAt = new Date(now.getTime() + this.#deps.orderTtlMinutes * 60_000);
     const order: Order = {
       id: `ord_${this.#nextId++}`,
@@ -133,7 +137,10 @@ export class OrderService {
 
   /** Expires every pending order that is due; returns their ids, oldest first. */
   expireDue(): string[] {
-    const now = this.#deps.now();
+    return this.#expireAllDue(this.#deps.now());
+  }
+
+  #expireAllDue(now: Date): string[] {
     const expired: string[] = [];
     for (const order of this.#orders.values()) {
       if (this.#expireIfDue(order, now)) expired.push(order.id);
@@ -152,9 +159,9 @@ export class OrderService {
   /** Cancels the order and gives its reserved stock back. */
   cancel(id: string): Order {
     const order = this.#stored(id);
-    // A cancelled or expired order has already given its stock back.
-    if (order.status === 'cancelled' || order.status === 'expired') {
-      throw new ConflictError(`order ${id} is ${order.status}; its stock has already been released`);
+    // Only an order still holding its reservation can be cancelled.
+    if (order.status !== 'pending' && order.status !== 'paid') {
+      throw new ConflictError(`order ${id} is ${order.status}; only a pending or paid order can be cancelled`);
     }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
