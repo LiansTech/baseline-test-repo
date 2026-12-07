@@ -16,10 +16,21 @@ export class NotFoundError extends DomainError {
   }
 }
 
+/** One problem with a request, and where in the request it is. */
+export interface ValidationDetail {
+  /** Where the problem is, such as `body` or `lines[1].sku`. */
+  path: string;
+  message: string;
+}
+
 /** The request itself is wrong: a bad value or a missing field. */
 export class ValidationError extends DomainError {
-  constructor(message: string) {
+  /** Every problem found, when the caller checked more than one thing. */
+  readonly details: ValidationDetail[] | undefined;
+
+  constructor(message: string, details?: ValidationDetail[]) {
     super(message, 400);
+    this.details = details;
   }
 }
 

@@ -3,7 +3,8 @@ import type { Services } from './app.ts';
 import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
 import { formatCents } from './money.ts';
-import type { NewOrder, Order } from './orders.ts';
+import { parseNewOrder } from './order-input.ts';
+import type { Order } from './orders.ts';
 
 interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
@@ -50,7 +51,7 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     })),
     route('POST', '/orders', ({ body }) => ({
       status: 201,
-      body: orderView(orders.create(body as NewOrder)),
+      body: orderView(orders.create(parseNewOrder(body))),
     })),
     route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
     route('POST', '/orders/:id/pay', ({ param }) => ({
@@ -90,7 +91,8 @@ async function handle(table: Route[], req: IncomingMessage, res: ServerResponse)
     send(res, reply.status ?? 200, reply.body);
   } catch (err) {
     if (err instanceof DomainError) {
-      send(res, err.status, { error: err.message });
+      const details = err instanceof ValidationError ? err.details : undefined;
+      send(res, err.status, details ? { error: err.message, details } : { error: err.message });
       return;
     }
     console.error(err);
