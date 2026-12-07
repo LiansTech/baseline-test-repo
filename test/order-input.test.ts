@@ -41,8 +41,11 @@ describe('parseNewOrder', () => {
     expect(issues({ lines: [{ sku: 'A', quantity }] })).toEqual(['lines[0].quantity']);
   });
 
-  it('reports a line that is not an object', () => {
-    expect(issues({ lines: [{ sku: 'A', quantity: 1 }, 'B'] })).toEqual(['lines[1]']);
+  it.each(['B', 5, null, [1]])('reports both fields of a line that is %j', (line) => {
+    expect(issues({ lines: [{ sku: 'A', quantity: 1 }, line] })).toEqual([
+      'lines[1].sku',
+      'lines[1].quantity',
+    ]);
   });
 
   it('reports every bad line and field', () => {

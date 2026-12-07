@@ -19,12 +19,11 @@ export function parseNewOrder(body: unknown): NewOrder {
   } else if (body.lines.length === 0) {
     issues.push({ path: 'lines', message: 'must have at least one line' });
   } else {
-    body.lines.forEach((line: unknown, i) => {
+    body.lines.forEach((raw: unknown, i) => {
       const at = `lines[${i}]`;
-      if (!isObject(line)) {
-        issues.push({ path: at, message: 'must be an object with sku and quantity' });
-        return;
-      }
+      // A line that is not an object has neither field, so it is reported
+      // field by field like any other line missing its sku and quantity.
+      const line = isObject(raw) ? raw : {};
       if (typeof line.sku !== 'string' || line.sku.length === 0) {
         issues.push({ path: `${at}.sku`, message: 'must be a non-empty string' });
       }
