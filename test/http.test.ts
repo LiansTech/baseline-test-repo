@@ -59,6 +59,50 @@ describe('HTTP API', () => {
     expect((await request('DELETE', '/health')).status).toBe(405);
   });
 
+  it('answers 400 with every problem in a malformed order body', async () => {
+    const { request } = await start();
+    const res = await request('POST', '/orders', {
+      lines: [
+        { sku: 'A', quantity: 0 },
+        { sku: 5, quantity: 1 },
+      ],
+    });
+    expect(res).toEqual({
+      status: 400,
+      body: {
+        error: 'invalid order',
+        details: [
+          { path: 'lines[0].quantity', message: 'must be a positive whole number' },
+          { path: 'lines[1].sku', message: 'must be a non-empty string' },
+        ],
+      },
+    });
+  });
+
+  it.each([
+    ['a missing body', undefined, 'body'],
+    ['a list body', [{ sku: 'A', quantity: 1 }], 'body'],
+    ['a string body', 'A', 'body'],
+    ['an empty object', {}, 'lines'],
+    ['lines that are not a list', { lines: 5 }, 'lines'],
+    ['no lines', { lines: [] }, 'lines'],
+  ])('answers 400 for %s', async (_name, body, path) => {
+    const { request } = await start();
+    const res = await request('POST', '/orders', body);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ error: 'invalid order', details: [{ path }] });
+    expect(res.body.details).toHaveLength(1);
+  });
+
+  it('still answers 404 for an unknown SKU and 409 for too little stock', async () => {
+    const { request } = await start();
+    const unknown = await request('POST', '/orders', { lines: [{ sku: 'nope', quantity: 1 }] });
+    expect(unknown).toEqual({ status: 404, body: { error: expect.any(String) } });
+    expect((await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 4 }] })).status).toBe(
+      409,
+    );
+  });
+
   it('rejects a body that is not JSON', async () => {
     const { port, request } = await start();
     const res = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST', body: '{nope' });
