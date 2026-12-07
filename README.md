@@ -32,6 +32,7 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `GET /products`           | Active products with price and stock       |
 | `GET /products/:sku`      | One product                                |
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
+| `GET /orders`             | Orders oldest first, as `{ "orders", "count" }`; `status`, `limit` (1-100, default 20), `offset` |
 | `GET /orders/:id`         | One order                                  |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
