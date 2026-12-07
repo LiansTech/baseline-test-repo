@@ -29,7 +29,7 @@ describe('Inventory', () => {
     expect(() => inventory.release('A', 3)).toThrow(ConflictError);
     expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 5, reserved: 2 });
     expect(() => inventory.release('N', 1)).toThrow(ConflictError);
-    expect(inventory.level('N')).toEqual({ sku: 'N', onHand: 0, reserved: 0 });
+    expect(inventory.levels().map((l) => l.sku)).toEqual(['A']);
   });
 
   it('receives new stock, also for a SKU it never had', () => {
