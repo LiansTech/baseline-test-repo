@@ -93,6 +93,13 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(3);
   });
 
+  it('reports an unknown order as not found', () => {
+    const { orders } = services();
+    expect(() => orders.get('nope')).toThrow(NotFoundError);
+    expect(() => orders.pay('nope')).toThrow(NotFoundError);
+    expect(() => orders.cancel('nope')).toThrow(NotFoundError);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
