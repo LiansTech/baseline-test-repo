@@ -45,6 +45,9 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
   return [
     route('GET', '/health', () => ({ body: { ok: true } })),
     route('GET', '/products', () => ({ body: catalog.list().map(productView) })),
+    route('PUT', '/products/prices', ({ body }) => ({
+      body: { products: catalog.setPrices(body).map(productView) },
+    })),
     route('GET', '/products/:sku', ({ param }) => ({
       body: productView(catalog.get(param('sku'))),
     })),

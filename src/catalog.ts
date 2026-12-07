@@ -9,6 +9,11 @@ export interface Product {
   active: boolean;
 }
 
+export interface PriceChange {
+  sku: string;
+  priceCents: Cents;
+}
+
 /** The products on sale, keyed by SKU. Callers get copies, never the stored rows. */
 export class Catalog {
   #products = new Map<string, Product>();
@@ -51,6 +56,36 @@ export class Catalog {
     const product = this.#stored(sku);
     product.priceCents = priceCents;
     return { ...product };
+  }
+
+  /**
+   * Sets many prices at once: every change or none. Checks the whole batch
+   * before touching a price, so a bad entry leaves the catalog as it was.
+   * Returns the updated products in the order they were given.
+   */
+  setPrices(changes: unknown): Product[] {
+    if (!Array.isArray(changes)) throw new ValidationError('body must be a list of price changes');
+    if (changes.length === 0) throw new ValidationError('at least one price change is needed');
+    const seen = new Set<string>();
+    const valid: PriceChange[] = changes.map((change: unknown, i) => {
+      if (typeof change !== 'object' || change === null) {
+        throw new ValidationError(`price change [${i}] must be an object`);
+      }
+      const { sku, priceCents } = change as Record<string, unknown>;
+      if (typeof sku !== 'string' || !sku.trim()) {
+        throw new ValidationError(`sku of price change [${i}] must be a non-empty string`);
+      }
+      assertPrice(priceCents, `price for ${sku}`);
+      if (seen.has(sku)) throw new ValidationError(`sku ${sku} appears more than once`);
+      seen.add(sku);
+      return { sku, priceCents: priceCents as Cents };
+    });
+    // Look every SKU up before changing anything: an unknown one throws here.
+    const targets = valid.map(({ sku, priceCents }) => ({ product: this.#stored(sku), priceCents }));
+    return targets.map(({ product, priceCents }) => {
+      product.priceCents = priceCents;
+      return { ...product };
+    });
   }
 
   deactivate(sku: string): Product {

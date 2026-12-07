@@ -65,4 +65,58 @@ describe('HTTP API', () => {
     expect(res.status).toBe(400);
     expect(await request('GET', '/health')).toMatchObject({ status: 200 });
   });
+
+  describe('PUT /products/prices', () => {
+    const allProducts = async (request: Awaited<ReturnType<typeof start>>['request']) =>
+      Promise.all(['A', 'B', 'C', 'OLD'].map(async (sku) => (await request('GET', `/products/${sku}`)).body));
+
+    it('updates every price and answers with the products in request order', async () => {
+      const { request } = await start();
+      const res = await request('PUT', '/products/prices', [
+        { sku: 'C', priceCents: 2100 },
+        { sku: 'A', priceCents: 1200 },
+      ]);
+      expect(res.status).toBe(200);
+      const expected = [
+        { sku: 'C', name: 'Cherry', priceCents: 2100, active: true, price: '$21.00', available: 0 },
+        { sku: 'A', name: 'Apple', priceCents: 1200, active: true, price: '$12.00', available: 10 },
+      ];
+      expect(res.body).toEqual({ products: expected });
+      expect((await request('GET', '/products/C')).body).toEqual(expected[0]);
+      expect((await request('GET', '/products/A')).body).toEqual(expected[1]);
+      expect((await request('GET', '/products/B')).body).toMatchObject({ priceCents: 250 });
+    });
+
+    it('leaves orders placed before the change at their old prices and totals', async () => {
+      const { request } = await start();
+      const placed = await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+      expect(placed.status).toBe(201);
+
+      const changed = await request('PUT', '/products/prices', [{ sku: 'A', priceCents: 5000 }]);
+      expect(changed.status).toBe(200);
+
+      const after = await request('GET', '/orders/ord_1');
+      expect(after.body).toEqual(placed.body);
+      expect(after.body).toMatchObject({ lines: [{ sku: 'A', unitCents: 1000, lineCents: 2000 }] });
+    });
+
+    it.each([
+      ['an unknown SKU', [{ sku: 'A', priceCents: 1 }, { sku: 'nope', priceCents: 1 }], 404],
+      ['a negative price', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: -1 }], 400],
+      ['a fractional price', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: 2.5 }], 400],
+      ['a price that is a string', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: '3' }], 400],
+      ['a missing price', [{ sku: 'A', priceCents: 1 }, { sku: 'B' }], 400],
+      ['the same SKU twice', [{ sku: 'A', priceCents: 1 }, { sku: 'A', priceCents: 2 }], 400],
+      ['an empty list', [], 400],
+      ['a body that is not a list', { sku: 'A', priceCents: 1 }, 400],
+      ['no body at all', undefined, 400],
+    ])('refuses %s and changes no price', async (_label, body, status) => {
+      const { request } = await start();
+      const before = await allProducts(request);
+      const res = await request('PUT', '/products/prices', body);
+      expect(res.status).toBe(status);
+      expect(res.body).toEqual({ error: expect.any(String) });
+      expect(await allProducts(request)).toEqual(before);
+    });
+  });
 });
