@@ -3,7 +3,7 @@ import type { Services } from './app.ts';
 import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
 import { formatCents } from './money.ts';
-import type { NewOrder, Order } from './orders.ts';
+import { isOrderStatus, ORDER_STATUSES, type NewOrder, type Order } from './orders.ts';
 
 interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
@@ -48,6 +48,16 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('GET', '/products/:sku', ({ param }) => ({
       body: productView(catalog.get(param('sku'))),
     })),
+    route('GET', '/orders', ({ query }) => {
+      const { status, limit, offset } = listQuery(query);
+      const matching = orders.list().filter((order) => status === undefined || order.status === status);
+      return {
+        body: {
+          orders: matching.slice(offset, offset + limit).map(orderView),
+          count: matching.length,
+        },
+      };
+    }),
     route('POST', '/orders', ({ body }) => ({
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
@@ -60,6 +70,48 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
       body: orderView(orders.cancel(param('id'))),
     })),
   ];
+}
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 100;
+
+/** The `status`, `limit` and `offset` of `GET /orders`, checked. */
+function listQuery(query: URLSearchParams): { status?: Order['status']; limit: number; offset: number } {
+  const status = single(query, 'status');
+  if (status !== undefined && !isOrderStatus(status)) {
+    throw new ValidationError(`status must be one of ${ORDER_STATUSES.join(', ')}`);
+  }
+  const limit = wholeNumber(query, 'limit', DEFAULT_LIMIT, 1, MAX_LIMIT);
+  const offset = wholeNumber(query, 'offset', 0, 0, Number.MAX_SAFE_INTEGER);
+  return { status, limit, offset };
+}
+
+/** A query parameter given at most once; undefined when absent. */
+function single(query: URLSearchParams, name: string): string | undefined {
+  const values = query.getAll(name);
+  if (values.length > 1) throw new ValidationError(`${name} may be given only once`);
+  return values[0];
+}
+
+/**
+ * A query parameter written as plain digits (`20`, not `20.0`, `2e1` or `0x14`)
+ * within `min`..`max`; `fallback` when absent.
+ */
+function wholeNumber(
+  query: URLSearchParams,
+  name: string,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  const raw = single(query, name);
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!/^\d+$/.test(raw) || value < min || value > max) {
+    const range = max === Number.MAX_SAFE_INTEGER ? `of ${min} or more` : `from ${min} to ${max}`;
+    throw new ValidationError(`${name} must be a whole number ${range}`);
+  }
+  return value;
 }
 
 /** The JSON API over `services`. Not listening yet: the caller picks the port. */
