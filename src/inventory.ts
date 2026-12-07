@@ -66,16 +66,21 @@ export class Inventory {
 
   /**
    * Takes shipped units out of the warehouse: for every line, `onHand` and
-   * `reserved` both drop by its quantity. Every line or none.
+   * `reserved` both drop by its quantity. Every line or none. Lines for the
+   * same SKU are added up, so they cannot each claim the same reserved units.
    */
   ship(lines: ReadonlyArray<{ sku: string; quantity: number }>): void {
+    const totals = new Map<string, number>();
     for (const { sku, quantity } of lines) {
       assertQuantity(quantity);
+      totals.set(sku, (totals.get(sku) ?? 0) + quantity);
+    }
+    for (const [sku, quantity] of totals) {
       if (this.level(sku).reserved < quantity) {
         throw new ConflictError(`cannot ship ${quantity} of ${sku}: not that many reserved`);
       }
     }
-    for (const { sku, quantity } of lines) {
+    for (const [sku, quantity] of totals) {
       const level = this.#level(sku);
       level.onHand -= quantity;
       level.reserved -= quantity;

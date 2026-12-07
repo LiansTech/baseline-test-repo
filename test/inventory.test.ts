@@ -56,6 +56,25 @@ describe('Inventory', () => {
     expect(inventory.level('B')).toEqual({ sku: 'B', onHand: 5, reserved: 1 });
   });
 
+  it('adds up repeated SKUs before checking what is reserved', () => {
+    const inventory = new Inventory([{ sku: 'A', onHand: 5 }]);
+    inventory.reserve('A', 2);
+    expect(() =>
+      inventory.ship([
+        { sku: 'A', quantity: 2 },
+        { sku: 'A', quantity: 2 },
+      ]),
+    ).toThrow(ConflictError);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 5, reserved: 2 });
+
+    inventory.reserve('A', 2);
+    inventory.ship([
+      { sku: 'A', quantity: 1 },
+      { sku: 'A', quantity: 3 },
+    ]);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 1, reserved: 0 });
+  });
+
   it('receives new stock, also for a SKU it never had', () => {
     const inventory = new Inventory();
     expect(inventory.available('N')).toBe(0);
