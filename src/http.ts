@@ -108,8 +108,7 @@ function wholeNumber(
   if (raw === undefined) return fallback;
   const value = Number(raw);
   if (!/^\d+$/.test(raw) || value < min || value > max) {
-    const range = max === Number.MAX_SAFE_INTEGER ? `of ${min} or more` : `from ${min} to ${max}`;
-    throw new ValidationError(`${name} must be a whole number ${range}`);
+    throw new ValidationError(`${name} must be a whole number from ${min} to ${max}`);
   }
   return value;
 }

@@ -173,4 +173,11 @@ describe('GET /orders', () => {
     expect(status).toBe(400);
     expect(body.error).toEqual(expect.any(String));
   });
+
+  it('names the real upper bound when offset is beyond the safe-integer range', async () => {
+    const { request } = await start();
+    const { status, body } = await request('GET', '/orders?offset=99999999999999999999');
+    expect(status).toBe(400);
+    expect(body.error).toBe(`offset must be a whole number from 0 to ${Number.MAX_SAFE_INTEGER}`);
+  });
 });
