@@ -48,4 +48,34 @@ describe('Catalog', () => {
     expect(catalog.deactivate('A').active).toBe(false);
     expect(() => catalog.setPrice('A', 1.5)).toThrow(ValidationError);
   });
+
+  describe('setPrices', () => {
+    const banana = { sku: 'B', name: 'Banana', priceCents: 250, active: true };
+
+    it('changes every price and returns the products in input order', () => {
+      const catalog = new Catalog([apple, banana]);
+      const updated = catalog.setPrices([
+        { sku: 'B', priceCents: 300 },
+        { sku: 'A', priceCents: 0 },
+      ]);
+      expect(updated).toEqual([
+        { ...banana, priceCents: 300 },
+        { ...apple, priceCents: 0 },
+      ]);
+      expect(catalog.get('A').priceCents).toBe(0);
+      expect(catalog.get('B').priceCents).toBe(300);
+    });
+
+    it.each([
+      ['an unknown SKU', [{ sku: 'A', priceCents: 1 }, { sku: 'Z', priceCents: 1 }], NotFoundError],
+      ['a fractional price', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: 1.5 }], ValidationError],
+      ['a negative price', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: -1 }], ValidationError],
+      ['the same SKU twice', [{ sku: 'A', priceCents: 1 }, { sku: 'A', priceCents: 2 }], ValidationError],
+      ['an empty list', [], ValidationError],
+    ])('refuses %s and changes nothing', (_name, updates, error) => {
+      const catalog = new Catalog([apple, banana]);
+      expect(() => catalog.setPrices(updates)).toThrow(error);
+      expect(catalog.list()).toEqual([apple, banana]);
+    });
+  });
 });

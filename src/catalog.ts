@@ -1,6 +1,11 @@
 import { ConflictError, NotFoundError, ValidationError } from './errors.ts';
 import { assertPrice, type Cents } from './money.ts';
 
+export interface PriceUpdate {
+  sku: string;
+  priceCents: Cents;
+}
+
 export interface Product {
   sku: string;
   name: string;
@@ -51,6 +56,23 @@ export class Catalog {
     const product = this.#stored(sku);
     product.priceCents = priceCents;
     return { ...product };
+  }
+
+  /**
+   * Sets several prices at once, all or nothing: every update is checked
+   * before any price changes. Returns the updated products in input order.
+   */
+  setPrices(updates: PriceUpdate[]): Product[] {
+    if (updates.length === 0) throw new ValidationError('give at least one price to change');
+    const seen = new Set<string>();
+    for (const { sku, priceCents } of updates) {
+      assertPrice(priceCents, `price for ${sku}`);
+      if (seen.has(sku)) throw new ValidationError(`product ${sku} is listed more than once`);
+      seen.add(sku);
+    }
+    const changes = updates.map(({ sku, priceCents }) => ({ product: this.#stored(sku), priceCents }));
+    for (const { product, priceCents } of changes) product.priceCents = priceCents;
+    return changes.map(({ product }) => ({ ...product }));
   }
 
   deactivate(sku: string): Product {

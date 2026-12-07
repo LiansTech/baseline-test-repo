@@ -65,4 +65,59 @@ describe('HTTP API', () => {
     expect(res.status).toBe(400);
     expect(await request('GET', '/health')).toMatchObject({ status: 200 });
   });
+
+  describe('PUT /products/prices', () => {
+    async function allProducts(request: Awaited<ReturnType<typeof start>>['request']) {
+      return (await request('GET', '/products')).body;
+    }
+
+    it('updates every price and answers with the products in request order', async () => {
+      const { request } = await start();
+      const res = await request('PUT', '/products/prices', [
+        { sku: 'C', priceCents: 1500 },
+        { sku: 'A', priceCents: 1200 },
+      ]);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        products: [
+          (await request('GET', '/products/C')).body,
+          (await request('GET', '/products/A')).body,
+        ],
+      });
+      expect(res.body.products).toMatchObject([
+        { sku: 'C', priceCents: 1500, price: '$15.00' },
+        { sku: 'A', priceCents: 1200, price: '$12.00' },
+      ]);
+    });
+
+    it('leaves orders placed before the change at their old prices', async () => {
+      const { request } = await start();
+      const placed = await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+      await request('PUT', '/products/prices', [{ sku: 'A', priceCents: 5000 }]);
+      const after = await request('GET', `/orders/${String(placed.body.id)}`);
+      expect(after.body).toEqual(placed.body);
+      expect(after.body).toMatchObject({ subtotalCents: 2000, total: '$21.62' });
+    });
+
+    it.each([
+      ['an unknown SKU', [{ sku: 'A', priceCents: 1 }, { sku: 'nope', priceCents: 1 }], 404],
+      ['a fractional price', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: 9.99 }], 400],
+      ['a negative price', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: -1 }], 400],
+      ['a price that is a string', [{ sku: 'A', priceCents: 1 }, { sku: 'B', priceCents: '1' }], 400],
+      ['a missing price', [{ sku: 'A', priceCents: 1 }, { sku: 'B' }], 400],
+      ['a missing sku', [{ sku: 'A', priceCents: 1 }, { priceCents: 1 }], 400],
+      ['an item that is not an object', [{ sku: 'A', priceCents: 1 }, 'B'], 400],
+      ['the same SKU twice', [{ sku: 'A', priceCents: 1 }, { sku: 'A', priceCents: 2 }], 400],
+      ['an empty list', [], 400],
+      ['an object body', { sku: 'A', priceCents: 1 }, 400],
+      ['no body', undefined, 400],
+    ])('refuses %s and changes no price', async (_name, body, status) => {
+      const { request } = await start();
+      const before = await allProducts(request);
+      const res = await request('PUT', '/products/prices', body);
+      expect(res.status).toBe(status);
+      expect(res.body).toHaveProperty('error');
+      expect(await allProducts(request)).toEqual(before);
+    });
+  });
 });

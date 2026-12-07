@@ -4,6 +4,7 @@ import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
 import { formatCents } from './money.ts';
 import type { NewOrder, Order } from './orders.ts';
+import { parsePriceUpdates } from './price-input.ts';
 
 interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
@@ -45,6 +46,10 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
   return [
     route('GET', '/health', () => ({ body: { ok: true } })),
     route('GET', '/products', () => ({ body: catalog.list().map(productView) })),
+    // Before /products/:sku so the literal path is never read as a SKU.
+    route('PUT', '/products/prices', ({ body }) => ({
+      body: { products: catalog.setPrices(parsePriceUpdates(body)).map(productView) },
+    })),
     route('GET', '/products/:sku', ({ param }) => ({
       body: productView(catalog.get(param('sku'))),
     })),
