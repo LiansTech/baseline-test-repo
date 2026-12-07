@@ -1,10 +1,15 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { Services } from './app.ts';
-import type { Product } from './catalog.ts';
-import { DomainError, NotFoundError, ValidationError } from './errors.ts';
-import { availableUnits } from './kits.ts';
-import { formatCents } from './money.ts';
-import type { NewOrder, Order } from './orders.ts';
+import {
+  createServer,
+  type IncomingMessage,
+  type Server,
+  type ServerResponse,
+} from "node:http";
+import type { Services } from "./app.ts";
+import type { Product } from "./catalog.ts";
+import { DomainError, NotFoundError, ValidationError } from "./errors.ts";
+import { availableUnits } from "./kits.ts";
+import { formatCents } from "./money.ts";
+import type { NewOrder, Order } from "./orders.ts";
 
 interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
@@ -26,11 +31,11 @@ interface Route {
   handler: (req: Request) => Reply;
 }
 
-function route(method: string, path: string, handler: Route['handler']): Route {
+function route(method: string, path: string, handler: Route["handler"]): Route {
   const keys: string[] = [];
   const source = path.replace(/:(\w+)/g, (_match, key: string) => {
     keys.push(key);
-    return '([^/]+)';
+    return "([^/]+)";
   });
   return { method, pattern: new RegExp(`^${source}$`), keys, handler };
 }
@@ -39,26 +44,33 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
   const productView = (product: Product) => ({
     ...product,
     price: formatCents(product.priceCents),
-    available: availableUnits(product, inventory),
+    available: availableUnits(product, inventory, catalog),
   });
-  const orderView = (order: Order) => ({ ...order, total: formatCents(order.totalCents) });
+  const orderView = (order: Order) => ({
+    ...order,
+    total: formatCents(order.totalCents),
+  });
 
   return [
-    route('GET', '/health', () => ({ body: { ok: true } })),
-    route('GET', '/products', () => ({ body: catalog.list().map(productView) })),
-    route('GET', '/products/:sku', ({ param }) => ({
-      body: productView(catalog.get(param('sku'))),
+    route("GET", "/health", () => ({ body: { ok: true } })),
+    route("GET", "/products", () => ({
+      body: catalog.list().map(productView),
     })),
-    route('POST', '/orders', ({ body }) => ({
+    route("GET", "/products/:sku", ({ param }) => ({
+      body: productView(catalog.get(param("sku"))),
+    })),
+    route("POST", "/orders", ({ body }) => ({
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
     })),
-    route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
-    route('POST', '/orders/:id/pay', ({ param }) => ({
-      body: orderView(orders.pay(param('id'))),
+    route("GET", "/orders/:id", ({ param }) => ({
+      body: orderView(orders.get(param("id"))),
     })),
-    route('POST', '/orders/:id/cancel', ({ param }) => ({
-      body: orderView(orders.cancel(param('id'))),
+    route("POST", "/orders/:id/pay", ({ param }) => ({
+      body: orderView(orders.pay(param("id"))),
+    })),
+    route("POST", "/orders/:id/cancel", ({ param }) => ({
+      body: orderView(orders.cancel(param("id"))),
     })),
   ];
 }
@@ -71,20 +83,32 @@ export function createHttpServer(services: Services): Server {
   });
 }
 
-async function handle(table: Route[], req: IncomingMessage, res: ServerResponse): Promise<void> {
+async function handle(
+  table: Route[],
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
   try {
-    const url = new URL(req.url ?? '/', 'http://localhost');
+    const url = new URL(req.url ?? "/", "http://localhost");
     const onPath = table.filter((r) => r.pattern.test(url.pathname));
-    if (onPath.length === 0) throw new NotFoundError(`no route for ${url.pathname}`);
+    if (onPath.length === 0)
+      throw new NotFoundError(`no route for ${url.pathname}`);
     const match = onPath.find((r) => r.method === req.method);
     if (!match) {
-      send(res, 405, { error: `${req.method} is not allowed on ${url.pathname}` });
+      send(res, 405, {
+        error: `${req.method} is not allowed on ${url.pathname}`,
+      });
       return;
     }
     const groups = match.pattern.exec(url.pathname) ?? [];
-    const params = new Map(match.keys.map((key, i) => [key, decodeURIComponent(groups[i + 1] ?? '')]));
+    const params = new Map(
+      match.keys.map((key, i) => [
+        key,
+        decodeURIComponent(groups[i + 1] ?? ""),
+      ]),
+    );
     const reply = match.handler({
-      param: (name) => params.get(name) ?? '',
+      param: (name) => params.get(name) ?? "",
       query: url.searchParams,
       body: await readJson(req),
     });
@@ -95,23 +119,23 @@ async function handle(table: Route[], req: IncomingMessage, res: ServerResponse)
       return;
     }
     console.error(err);
-    send(res, 500, { error: 'internal error' });
+    send(res, 500, { error: "internal error" });
   }
 }
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
-  const text = Buffer.concat(chunks).toString('utf8');
+  const text = Buffer.concat(chunks).toString("utf8");
   if (text.length === 0) return undefined;
   try {
     return JSON.parse(text);
   } catch {
-    throw new ValidationError('body is not valid JSON');
+    throw new ValidationError("body is not valid JSON");
   }
 }
 
 function send(res: ServerResponse, status: number, body: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json' });
+  res.writeHead(status, { "content-type": "application/json" });
   res.end(JSON.stringify(body));
 }

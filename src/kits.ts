@@ -1,8 +1,10 @@
-import type { KitComponent, Product } from './catalog.ts';
-import type { Inventory } from './inventory.ts';
+import type { Catalog, KitComponent, Product } from "./catalog.ts";
+import type { Inventory } from "./inventory.ts";
 
 /** The stock one unit of `product` draws on: a kit's components, or else the product itself. */
-export function stockPerUnit(product: Pick<Product, 'sku' | 'components'>): KitComponent[] {
+export function stockPerUnit(
+  product: Pick<Product, "sku" | "components">,
+): KitComponent[] {
   return product.components
     ? product.components.map((c) => ({ ...c }))
     : [{ sku: product.sku, quantity: 1 }];
@@ -15,15 +17,28 @@ export function stockNeeded(
   const needed = new Map<string, number>();
   for (const item of items) {
     for (const part of stockPerUnit(item)) {
-      needed.set(part.sku, (needed.get(part.sku) ?? 0) + part.quantity * item.quantity);
+      needed.set(
+        part.sku,
+        (needed.get(part.sku) ?? 0) + part.quantity * item.quantity,
+      );
     }
   }
   return needed;
 }
 
-/** Units of `product` that can still be ordered: for a kit, the whole kits its components make up. */
-export function availableUnits(product: Product, inventory: Inventory): number {
+/**
+ * Units of `product` that can still be ordered: for a kit, the whole kits its components make
+ * up. A kit with a component that is no longer sold can't be ordered, so it has none.
+ */
+export function availableUnits(
+  product: Product,
+  inventory: Inventory,
+  catalog: Pick<Catalog, "get">,
+): number {
+  if (product.components?.some((c) => !catalog.get(c.sku).active)) return 0;
   return Math.min(
-    ...stockPerUnit(product).map((part) => Math.floor(inventory.available(part.sku) / part.quantity)),
+    ...stockPerUnit(product).map((part) =>
+      Math.floor(inventory.available(part.sku) / part.quantity),
+    ),
   );
 }
