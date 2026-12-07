@@ -20,7 +20,9 @@ describe('OrderService.create', () => {
     expect(order).toMatchObject({
       id: 'ord_1',
       status: 'pending',
+      couponCode: null,
       subtotalCents: 2250,
+      discountCents: 0,
       taxCents: 182,
       totalCents: 2432,
       createdAt: '2026-01-01T12:00:00.000Z',
@@ -98,5 +100,60 @@ describe('OrderService lifecycle', () => {
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
     orders.create({ lines: [{ sku: 'B', quantity: 1 }] });
     expect(orders.list().map((o) => o.id)).toEqual(['ord_1', 'ord_2']);
+  });
+});
+
+describe('OrderService.applyCoupon', () => {
+  it('takes 10% off with SAVE10 and charges tax on the rest', () => {
+    const later = new Date('2026-01-02T08:00:00.000Z');
+    let clock = new Date('2026-01-01T12:00:00.000Z');
+    const { orders } = createApp({ seed: structuredClone(TEST_SEED), now: () => clock });
+    const { id } = orders.create({
+      lines: [
+        { sku: 'A', quantity: 2 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    clock = later;
+    const order = orders.applyCoupon(id, 'save10');
+    expect(order).toMatchObject({
+      status: 'pending',
+      couponCode: 'SAVE10',
+      subtotalCents: 2250,
+      discountCents: 225,
+      taxCents: 164,
+      totalCents: 2189,
+      createdAt: '2026-01-01T12:00:00.000Z',
+      updatedAt: later.toISOString(),
+    });
+    expect(orders.get(id)).toEqual(order);
+  });
+
+  it('takes 500 cents off with FIVEOFF at the 2000 cent minimum', () => {
+    const { orders } = services();
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    expect(orders.applyCoupon(id, 'FIVEOFF')).toMatchObject({
+      couponCode: 'FIVEOFF',
+      subtotalCents: 2000,
+      discountCents: 500,
+      taxCents: 122,
+      totalCents: 1622,
+    });
+  });
+
+  it('hands out a copy, not the stored order', () => {
+    const { orders } = services();
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    const order = orders.applyCoupon(id, 'SAVE10');
+    order.discountCents = 2000;
+    order.couponCode = 'HACKED';
+    expect(orders.get(id)).toMatchObject({ couponCode: 'SAVE10', discountCents: 200 });
+  });
+
+  it('keeps the discount once the order is paid', () => {
+    const { orders } = services();
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    orders.applyCoupon(id, 'SAVE10');
+    expect(orders.pay(id)).toMatchObject({ status: 'paid', couponCode: 'SAVE10', totalCents: 1946 });
   });
 });

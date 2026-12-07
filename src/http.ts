@@ -56,10 +56,23 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),
     })),
+    route('POST', '/orders/:id/coupon', ({ param, body }) => ({
+      body: orderView(orders.applyCoupon(param('id'), couponCodeFrom(body))),
+    })),
     route('POST', '/orders/:id/cancel', ({ param }) => ({
       body: orderView(orders.cancel(param('id'))),
     })),
   ];
+}
+
+/** The `code` of a `{ "code": "<code>" }` body. */
+function couponCodeFrom(body: unknown): string {
+  const code =
+    typeof body === 'object' && body !== null ? (body as { code?: unknown }).code : undefined;
+  if (typeof code !== 'string') {
+    throw new ValidationError('body must be { "code": "<coupon code>" }');
+  }
+  return code;
 }
 
 /** The JSON API over `services`. Not listening yet: the caller picks the port. */

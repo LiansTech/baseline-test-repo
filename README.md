@@ -19,7 +19,8 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `src/money.ts`     | Money as whole cents, formatting and percentages           |
 | `src/catalog.ts`   | Products by SKU                                            |
 | `src/inventory.ts` | Stock on hand and reserved per SKU                         |
-| `src/pricing.ts`   | Order totals and tax                                       |
+| `src/pricing.ts`   | Order totals, discount and tax                             |
+| `src/coupons.ts`   | The coupon codes on offer and the discount each gives      |
 | `src/orders.ts`    | Placing orders and moving them through their lifecycle     |
 | `src/http.ts`      | The routes, and how errors map to status codes             |
 | `src/app.ts`       | Wires the services and the server together; the demo seed |
@@ -34,7 +35,14 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
+| `POST /orders/:id/coupon` | Applies one coupon to a pending order: `{ "code": "SAVE10" }` |
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
+
+An order's `discountCents` comes off its subtotal before tax is charged.
+The codes are fixed for now and match regardless of case: `SAVE10` takes 10%
+off, `FIVEOFF` takes 500 cents off a subtotal of at least 2000 cents. An
+unknown or inapplicable code answers 400; a second coupon, or a coupon on an
+order that is no longer pending, answers 409.
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.

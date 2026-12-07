@@ -65,4 +65,105 @@ describe('HTTP API', () => {
     expect(res.status).toBe(400);
     expect(await request('GET', '/health')).toMatchObject({ status: 200 });
   });
+
+  describe('POST /orders/:id/coupon', () => {
+    async function placeOrder(request: Awaited<ReturnType<typeof start>>['request']) {
+      // 2 x Apple + 1 x Banana: a 2250 cent subtotal.
+      const created = await request('POST', '/orders', {
+        lines: [
+          { sku: 'A', quantity: 2 },
+          { sku: 'B', quantity: 1 },
+        ],
+      });
+      return created.body.id as string;
+    }
+
+    it('starts every order without a coupon', async () => {
+      const { request } = await start();
+      const id = await placeOrder(request);
+      expect((await request('GET', `/orders/${id}`)).body).toMatchObject({
+        couponCode: null,
+        discountCents: 0,
+      });
+    });
+
+    it('applies SAVE10 in any case and answers with the order as GET shows it', async () => {
+      const { request } = await start();
+      const id = await placeOrder(request);
+      const applied = await request('POST', `/orders/${id}/coupon`, { code: 'save10' });
+      expect(applied.status).toBe(200);
+      expect(applied.body).toMatchObject({
+        id,
+        status: 'pending',
+        couponCode: 'SAVE10',
+        subtotalCents: 2250,
+        discountCents: 225,
+        taxCents: 164,
+        totalCents: 2189,
+        total: '$21.89',
+      });
+      expect((await request('GET', `/orders/${id}`)).body).toEqual(applied.body);
+    });
+
+    it('applies FIVEOFF from a 2000 cent subtotal', async () => {
+      const { request } = await start();
+      const id = await placeOrder(request);
+      const applied = await request('POST', `/orders/${id}/coupon`, { code: 'FIVEOFF' });
+      expect(applied).toMatchObject({
+        status: 200,
+        body: { couponCode: 'FIVEOFF', discountCents: 500, taxCents: 142, totalCents: 1892 },
+      });
+    });
+
+    it('answers 400 and changes nothing for an unknown code or a bad body', async () => {
+      const { request } = await start();
+      const id = await placeOrder(request);
+      const before = (await request('GET', `/orders/${id}`)).body;
+      for (const body of [{ code: 'SAVE20' }, { code: '' }, { code: 10 }, {}, 'SAVE10', undefined]) {
+        const refused = await request('POST', `/orders/${id}/coupon`, body);
+        expect(refused.status).toBe(400);
+        expect(refused.body.error).toEqual(expect.any(String));
+      }
+      expect((await request('GET', `/orders/${id}`)).body).toEqual(before);
+    });
+
+    it('answers 400 and changes nothing for FIVEOFF under 2000 cents', async () => {
+      const { request } = await start();
+      // 1 x Apple + 3 x Banana: a 1750 cent subtotal.
+      const created = await request('POST', '/orders', {
+        lines: [
+          { sku: 'A', quantity: 1 },
+          { sku: 'B', quantity: 3 },
+        ],
+      });
+      const id = created.body.id as string;
+      const refused = await request('POST', `/orders/${id}/coupon`, { code: 'FIVEOFF' });
+      expect(refused.status).toBe(400);
+      expect((await request('GET', `/orders/${id}`)).body).toEqual(created.body);
+
+      // The refusal leaves the order free to take a coupon that does apply.
+      expect((await request('POST', `/orders/${id}/coupon`, { code: 'SAVE10' })).status).toBe(200);
+    });
+
+    it('answers 409 and changes nothing for a second coupon', async () => {
+      const { request } = await start();
+      const id = await placeOrder(request);
+      const first = await request('POST', `/orders/${id}/coupon`, { code: 'SAVE10' });
+      for (const code of ['FIVEOFF', 'SAVE10', 'save10']) {
+        expect((await request('POST', `/orders/${id}/coupon`, { code })).status).toBe(409);
+      }
+      expect((await request('GET', `/orders/${id}`)).body).toEqual(first.body);
+    });
+
+    it('answers 409 and changes nothing for an order that is not pending', async () => {
+      const { request } = await start();
+      for (const action of ['pay', 'cancel']) {
+        const id = await placeOrder(request);
+        const settled = await request('POST', `/orders/${id}/${action}`);
+        const refused = await request('POST', `/orders/${id}/coupon`, { code: 'SAVE10' });
+        expect(refused.status).toBe(409);
+        expect((await request('GET', `/orders/${id}`)).body).toEqual(settled.body);
+      }
+    });
+  });
 });
