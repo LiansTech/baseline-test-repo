@@ -4,7 +4,7 @@ import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
 
-export type OrderStatus = 'pending' | 'paid' | 'cancelled';
+export type OrderStatus = 'pending' | 'paid' | 'shipped' | 'cancelled';
 
 export interface OrderLine {
   sku: string;
@@ -21,6 +21,8 @@ export interface Order extends Totals {
   lines: OrderLine[];
   createdAt: string;
   updatedAt: string;
+  /** When the order shipped; null until it does. */
+  shippedAt: string | null;
 }
 
 export interface NewOrder {
@@ -86,6 +88,7 @@ export class OrderService {
       ...totals(lines, this.#deps.taxRateBasisPoints),
       createdAt: now,
       updatedAt: now,
+      shippedAt: null,
     };
     this.#orders.set(order.id, order);
     return structuredClone(order);
@@ -108,9 +111,23 @@ export class OrderService {
     return this.#update(order, { status: 'paid' });
   }
 
-  /** Cancels the order and gives its reserved stock back. */
+  /** Ships a paid order: its units leave the warehouse and stop being reserved. */
+  ship(id: string): Order {
+    const order = this.#stored(id);
+    if (order.status !== 'paid') {
+      throw new ConflictError(`order ${id} is ${order.status}; only a paid order can be shipped`);
+    }
+    for (const line of order.lines) this.#deps.inventory.ship(line.sku, line.quantity);
+    const now = this.#deps.now().toISOString();
+    return this.#update(order, { status: 'shipped', shippedAt: now });
+  }
+
+  /** Cancels the order and gives its reserved stock back. A shipped order cannot be cancelled. */
   cancel(id: string): Order {
     const order = this.#stored(id);
+    if (order.status === 'shipped') {
+      throw new ConflictError(`order ${id} has shipped; it can no longer be cancelled`);
+    }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
   }

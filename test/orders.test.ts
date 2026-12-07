@@ -93,6 +93,68 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(3);
   });
 
+  it('starts every order unshipped', () => {
+    const { orders } = services();
+    const { id, shippedAt } = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    expect(shippedAt).toBeNull();
+    expect(orders.get(id).shippedAt).toBeNull();
+  });
+
+  it('ships a paid order and takes its units out of stock', () => {
+    let clock = new Date('2026-01-01T12:00:00.000Z');
+    const { orders, inventory } = createApp({
+      seed: structuredClone(TEST_SEED),
+      now: () => clock,
+    });
+    const { id } = orders.create({
+      lines: [
+        { sku: 'A', quantity: 4 },
+        { sku: 'B', quantity: 2 },
+      ],
+    });
+    orders.pay(id);
+    clock = new Date('2026-01-02T09:30:00.000Z');
+
+    const shipped = orders.ship(id);
+    expect(shipped).toMatchObject({
+      status: 'shipped',
+      shippedAt: '2026-01-02T09:30:00.000Z',
+      updatedAt: '2026-01-02T09:30:00.000Z',
+    });
+    expect(orders.get(id)).toEqual(shipped);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 6, reserved: 0 });
+    expect(inventory.level('B')).toEqual({ sku: 'B', onHand: 1, reserved: 0 });
+    expect(inventory.available('A')).toBe(6);
+    expect(inventory.available('B')).toBe(1);
+  });
+
+  it('refuses to ship an order that is pending, cancelled or already shipped', () => {
+    const { orders, inventory } = services();
+    const pending = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    const cancelled = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    orders.cancel(cancelled.id);
+    const shipped = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    orders.pay(shipped.id);
+    orders.ship(shipped.id);
+
+    const before = { orders: orders.list(), stock: inventory.levels() };
+    for (const { id } of [pending, cancelled, shipped]) {
+      expect(() => orders.ship(id)).toThrow(ConflictError);
+    }
+    expect({ orders: orders.list(), stock: inventory.levels() }).toEqual(before);
+  });
+
+  it('refuses to cancel a shipped order', () => {
+    const { orders, inventory } = services();
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    orders.pay(id);
+    orders.ship(id);
+
+    const before = { order: orders.get(id), stock: inventory.levels() };
+    expect(() => orders.cancel(id)).toThrow(ConflictError);
+    expect({ order: orders.get(id), stock: inventory.levels() }).toEqual(before);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });

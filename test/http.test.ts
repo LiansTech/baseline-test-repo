@@ -49,6 +49,39 @@ describe('HTTP API', () => {
     });
   });
 
+  it('ships a paid order', async () => {
+    const { request, app } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    await request('POST', '/orders/ord_1/pay');
+
+    const shipped = await request('POST', '/orders/ord_1/ship');
+    expect(shipped.status).toBe(200);
+    expect(shipped.body).toMatchObject({ status: 'shipped', total: '$21.62' });
+    expect(typeof shipped.body.shippedAt).toBe('string');
+    expect(new Date(shipped.body.shippedAt as string).toISOString()).toBe(shipped.body.shippedAt);
+    expect(shipped.body).toEqual((await request('GET', '/orders/ord_1')).body);
+    expect(app.inventory.level('A')).toEqual({ sku: 'A', onHand: 8, reserved: 0 });
+  });
+
+  it('answers 409 to shipping an order that is not paid, and to cancelling a shipped one', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    expect((await request('GET', '/orders/ord_1')).body).toMatchObject({ shippedAt: null });
+    expect((await request('POST', '/orders/ord_1/ship')).status).toBe(409);
+
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    await request('POST', '/orders/ord_2/cancel');
+    expect((await request('POST', '/orders/ord_2/ship')).status).toBe(409);
+
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    await request('POST', '/orders/ord_3/pay');
+    await request('POST', '/orders/ord_3/ship');
+    const shipped = (await request('GET', '/orders/ord_3')).body;
+    expect((await request('POST', '/orders/ord_3/ship')).status).toBe(409);
+    expect((await request('POST', '/orders/ord_3/cancel')).status).toBe(409);
+    expect((await request('GET', '/orders/ord_3')).body).toEqual(shipped);
+  });
+
   it('maps errors to status codes', async () => {
     const { request } = await start();
     expect((await request('POST', '/orders', { lines: [{ sku: 'C', quantity: 1 }] })).status).toBe(

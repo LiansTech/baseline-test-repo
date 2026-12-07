@@ -23,6 +23,20 @@ describe('Inventory', () => {
     expect(inventory.available('A')).toBe(5);
   });
 
+  it('ships reserved units out of stock without changing what is available', () => {
+    const inventory = new Inventory([{ sku: 'A', onHand: 5 }]);
+    inventory.reserve('A', 3);
+    expect(inventory.ship('A', 2)).toEqual({ sku: 'A', onHand: 3, reserved: 1 });
+    expect(inventory.available('A')).toBe(2);
+  });
+
+  it('refuses to ship more than is reserved', () => {
+    const inventory = new Inventory([{ sku: 'A', onHand: 5 }]);
+    inventory.reserve('A', 1);
+    expect(() => inventory.ship('A', 2)).toThrow(ConflictError);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 5, reserved: 1 });
+  });
+
   it('receives new stock, also for a SKU it never had', () => {
     const inventory = new Inventory();
     expect(inventory.available('N')).toBe(0);
