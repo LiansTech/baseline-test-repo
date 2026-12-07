@@ -1,6 +1,7 @@
-import type { Catalog } from './catalog.ts';
+import type { Catalog, KitComponent } from './catalog.ts';
 import { ConflictError, ValidationError } from './errors.ts';
 import type { Inventory } from './inventory.ts';
+import { stockNeeded } from './kits.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
 
@@ -13,6 +14,8 @@ export interface OrderLine {
   quantity: number;
   unitCents: Cents;
   lineCents: Cents;
+  /** For a kit, what one kit was made of when the order was placed. */
+  components?: KitComponent[];
 }
 
 export interface Order extends Totals {
@@ -64,17 +67,20 @@ export class OrderService {
         quantity,
         unitCents: product.priceCents,
         lineCents: product.priceCents * quantity,
+        ...(product.components ? { components: product.components } : {}),
       };
     });
 
-    const reserved: OrderLine[] = [];
+    // A kit reserves its components' stock. Lines are added up per SKU first, so a kit
+    // and one of its components in the same order draw on the same stock.
+    const reserved: Array<[string, number]> = [];
     try {
-      for (const line of lines) {
-        this.#deps.inventory.reserve(line.sku, line.quantity);
-        reserved.push(line);
+      for (const [sku, quantity] of stockNeeded(lines)) {
+        this.#deps.inventory.reserve(sku, quantity);
+        reserved.push([sku, quantity]);
       }
     } catch (err) {
-      for (const line of reserved) this.#deps.inventory.release(line.sku, line.quantity);
+      for (const [sku, quantity] of reserved) this.#deps.inventory.release(sku, quantity);
       throw err;
     }
 
@@ -111,7 +117,9 @@ export class OrderService {
   /** Cancels the order and gives its reserved stock back. */
   cancel(id: string): Order {
     const order = this.#stored(id);
-    for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
+    for (const [sku, quantity] of stockNeeded(order.lines)) {
+      this.#deps.inventory.release(sku, quantity);
+    }
     return this.#update(order, { status: 'cancelled' });
   }
 

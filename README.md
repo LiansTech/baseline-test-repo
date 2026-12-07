@@ -4,6 +4,12 @@ A small orders and inventory service with a JSON HTTP API. Products live in a
 catalog, stock is tracked per SKU, and an order reserves its stock when it is
 placed and gives it back when it is cancelled. Everything is in memory.
 
+A product that lists `components: [{ "sku", "quantity" }]` is a kit, such as a
+gift set of one mug and two sticker packs. A kit holds no stock of its own: its
+`available` is the number of whole kits its components' stock makes up, and
+ordering N kits reserves N times each component's quantity. Components must
+already be in the catalog and can't be kits themselves.
+
 ```sh
 pnpm install
 pnpm start          # http://localhost:3000, seeded with a few demo products
@@ -17,7 +23,8 @@ Node 23.6 or later runs the TypeScript sources directly.
 | File               | What it holds                                              |
 | ------------------ | ---------------------------------------------------------- |
 | `src/money.ts`     | Money as whole cents, formatting and percentages           |
-| `src/catalog.ts`   | Products by SKU                                            |
+| `src/catalog.ts`   | Products by SKU, kits included                             |
+| `src/kits.ts`      | The stock a product or kit draws on, and how many are left |
 | `src/inventory.ts` | Stock on hand and reserved per SKU                         |
 | `src/pricing.ts`   | Order totals and tax                                       |
 | `src/orders.ts`    | Placing orders and moving them through their lifecycle     |

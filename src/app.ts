@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
-import { Catalog, type Product } from './catalog.ts';
+import { Catalog, isKit, type Product } from './catalog.ts';
+import { ValidationError } from './errors.ts';
 import { createHttpServer } from './http.ts';
 import { Inventory } from './inventory.ts';
 import { OrderService } from './orders.ts';
@@ -49,6 +50,12 @@ export const DEMO_SEED: Seed = {
 export function createApp(options: AppOptions = {}): App {
   const seed = options.seed ?? { products: [], stock: [] };
   const catalog = new Catalog(seed.products);
+  for (const { sku } of seed.stock) {
+    const product = catalog.find(sku);
+    if (product && isKit(product)) {
+      throw new ValidationError(`kit ${sku} holds no stock of its own; stock its components`);
+    }
+  }
   const inventory = new Inventory(seed.stock);
   const orders = new OrderService({
     catalog,

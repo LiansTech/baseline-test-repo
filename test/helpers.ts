@@ -35,3 +35,27 @@ export async function startApp(options: AppOptions = {}) {
   const close = () => new Promise<void>((resolve) => app.server.close(() => resolve()));
   return { app, port, request, close };
 }
+
+/** A gift set of one mug and two sticker packs, with stock for three of them. */
+export const KIT_SEED: Seed = {
+  products: [
+    {
+      sku: 'GIFT',
+      name: 'Gift set',
+      priceCents: 2000,
+      active: true,
+      components: [
+        { sku: 'MUG', quantity: 1 },
+        { sku: 'STK', quantity: 2 },
+      ],
+    },
+    { sku: 'MUG', name: 'Mug', priceCents: 1450, active: true },
+    { sku: 'STK', name: 'Sticker pack', priceCents: 399, active: true },
+    { sku: 'PEN', name: 'Pen', priceCents: 150, active: true },
+  ],
+  stock: [
+    { sku: 'MUG', onHand: 5 },
+    { sku: 'STK', onHand: 7 },
+    { sku: 'PEN', onHand: 1 },
+  ],
+};
