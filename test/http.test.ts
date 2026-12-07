@@ -112,6 +112,8 @@ describe('HTTP API', () => {
     const { request } = await start();
     expect((await request('GET', '/orders/ord_404')).status).toBe(404);
     expect((await request('POST', '/orders/ord_404/ship')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_404/pay')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_404/cancel')).status).toBe(404);
   });
 
   it('maps errors to status codes', async () => {
