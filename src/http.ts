@@ -52,6 +52,9 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
     })),
+    route('POST', '/orders/expire', () => ({
+      body: { expired: orders.expireDue().map((order) => order.id) },
+    })),
     route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),

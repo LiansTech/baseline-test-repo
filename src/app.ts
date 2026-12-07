@@ -23,10 +23,13 @@ export interface AppOptions {
   seed?: Seed;
   /** Tax charged on every order, in basis points. Defaults to 8.1%. */
   taxRateBasisPoints?: number;
+  /** How many minutes a pending order holds its stock before it expires. Defaults to 30. */
+  orderTtlMinutes?: number;
   now?: () => Date;
 }
 
 export const DEFAULT_TAX_RATE_BASIS_POINTS = 810;
+export const DEFAULT_ORDER_TTL_MINUTES = 30;
 
 /** What `pnpm start` sells. */
 export const DEMO_SEED: Seed = {
@@ -54,6 +57,7 @@ export function createApp(options: AppOptions = {}): App {
     catalog,
     inventory,
     taxRateBasisPoints: options.taxRateBasisPoints ?? DEFAULT_TAX_RATE_BASIS_POINTS,
+    orderTtlMinutes: options.orderTtlMinutes ?? DEFAULT_ORDER_TTL_MINUTES,
     ...(options.now ? { now: options.now } : {}),
   });
   const services = { catalog, inventory, orders };

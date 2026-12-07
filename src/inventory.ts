@@ -14,7 +14,7 @@ function assertQuantity(quantity: number): void {
   }
 }
 
-/** Stock per SKU. An order reserves units when it is placed and releases them if cancelled. */
+/** Stock per SKU. An order reserves units when it is placed and releases them if it is cancelled or expires. */
 export class Inventory {
   #levels = new Map<string, StockLevel>();
 
