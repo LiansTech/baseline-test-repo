@@ -58,6 +58,9 @@ describe('coupons', () => {
     expect(couponDiscount(fiveOff, 2000)).toBe(500);
     expect(couponDiscount(fiveOff, 9999)).toBe(500);
     expect(() => couponDiscount(fiveOff, 1999)).toThrow(ValidationError);
+    expect(() => couponDiscount(fiveOff, 1999)).toThrow(
+      'coupon FIVEOFF needs a subtotal of at least 2000 cents',
+    );
     expect(() => couponDiscount(fiveOff, 0)).toThrow(ValidationError);
   });
 });

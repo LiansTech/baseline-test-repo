@@ -1,5 +1,5 @@
 import { ValidationError } from './errors.ts';
-import { formatCents, percentOf, type Cents } from './money.ts';
+import { percentOf, type Cents } from './money.ts';
 
 export interface Coupon {
   /** Upper case, as stored on an order. */
@@ -36,8 +36,9 @@ export function findCoupon(code: string): Coupon {
 /** What `coupon` takes off `subtotalCents`. Throws when the subtotal is below its minimum. */
 export function couponDiscount(coupon: Coupon, subtotalCents: Cents): Cents {
   if (subtotalCents < coupon.minimumSubtotalCents) {
-    const minimum = formatCents(coupon.minimumSubtotalCents);
-    throw new ValidationError(`coupon ${coupon.code} needs a subtotal of at least ${minimum}`);
+    throw new ValidationError(
+      `coupon ${coupon.code} needs a subtotal of at least ${coupon.minimumSubtotalCents} cents`,
+    );
   }
   return Math.min(coupon.discount(subtotalCents), subtotalCents);
 }
