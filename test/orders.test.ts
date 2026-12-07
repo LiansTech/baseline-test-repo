@@ -78,6 +78,11 @@ describe('OrderService.create', () => {
 });
 
 describe('OrderService lifecycle', () => {
+  it('throws NotFoundError for an unknown id', () => {
+    const { orders } = createApp({ seed: structuredClone(TEST_SEED) });
+    expect(() => orders.get('nope')).toThrow(NotFoundError);
+  });
+
   it('pays a pending order once', () => {
     const { orders } = services();
     const { id } = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
