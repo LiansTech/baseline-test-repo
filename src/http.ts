@@ -3,7 +3,7 @@ import type { Services } from './app.ts';
 import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
 import { formatCents } from './money.ts';
-import type { NewOrder, Order } from './orders.ts';
+import { isOrderStatus, ORDER_STATUSES, type NewOrder, type Order } from './orders.ts';
 
 interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
@@ -52,6 +52,21 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
     })),
+    route('GET', '/orders', ({ query }) => {
+      const status = query.get('status');
+      if (status !== null && !isOrderStatus(status)) {
+        throw new ValidationError(`status must be one of ${ORDER_STATUSES.join(', ')}`);
+      }
+      const limit = wholeNumber(query, 'limit', { min: 1, max: 100, fallback: 20 });
+      const offset = wholeNumber(query, 'offset', { min: 0, fallback: 0 });
+      const matching = orders.list().filter((order) => status === null || order.status === status);
+      return {
+        body: {
+          orders: matching.slice(offset, offset + limit).map(orderView),
+          count: matching.length,
+        },
+      };
+    }),
     route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),
@@ -60,6 +75,22 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
       body: orderView(orders.cancel(param('id'))),
     })),
   ];
+}
+
+/** A whole-number query parameter within bounds, or `fallback` when absent. */
+function wholeNumber(
+  query: URLSearchParams,
+  name: string,
+  { min, max = Number.MAX_SAFE_INTEGER, fallback }: { min: number; max?: number; fallback: number },
+): number {
+  const raw = query.get(name);
+  if (raw === null) return fallback;
+  const value = /^\d+$/.test(raw) ? Number(raw) : NaN;
+  if (!(value >= min && value <= max)) {
+    const range = max === Number.MAX_SAFE_INTEGER ? `${min} or more` : `from ${min} to ${max}`;
+    throw new ValidationError(`${name} must be a whole number ${range}`);
+  }
+  return value;
 }
 
 /** The JSON API over `services`. Not listening yet: the caller picks the port. */
