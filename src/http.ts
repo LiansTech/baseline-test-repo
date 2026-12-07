@@ -56,6 +56,9 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),
     })),
+    route('POST', '/orders/:id/ship', ({ param }) => ({
+      body: orderView(orders.ship(param('id'))),
+    })),
     route('POST', '/orders/:id/cancel', ({ param }) => ({
       body: orderView(orders.cancel(param('id'))),
     })),

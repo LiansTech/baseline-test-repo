@@ -49,6 +49,32 @@ describe('HTTP API', () => {
     });
   });
 
+  it('ships a paid order and answers with it shaped like GET /orders/:id', async () => {
+    const { request, app } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    expect((await request('GET', '/orders/ord_1')).body).toMatchObject({ shippedAt: null });
+    expect((await request('POST', '/orders/ord_1/ship')).status).toBe(409);
+
+    await request('POST', '/orders/ord_1/pay');
+    const shipped = await request('POST', '/orders/ord_1/ship');
+    expect(shipped.status).toBe(200);
+    expect(shipped.body).toMatchObject({ status: 'shipped', total: '$21.62' });
+    expect(shipped.body.shippedAt).toEqual(expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/));
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(shipped.body);
+    expect(app.inventory.level('A')).toEqual({ sku: 'A', onHand: 8, reserved: 0 });
+
+    expect((await request('POST', '/orders/ord_1/ship')).status).toBe(409);
+    expect((await request('POST', '/orders/ord_1/cancel')).status).toBe(409);
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(shipped.body);
+  });
+
+  it('refuses to ship a cancelled order', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    await request('POST', '/orders/ord_1/cancel');
+    expect((await request('POST', '/orders/ord_1/ship')).status).toBe(409);
+  });
+
   it('maps errors to status codes', async () => {
     const { request } = await start();
     expect((await request('POST', '/orders', { lines: [{ sku: 'C', quantity: 1 }] })).status).toBe(
