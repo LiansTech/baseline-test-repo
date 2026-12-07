@@ -55,10 +55,17 @@ export class Inventory {
     this.#level(sku).reserved += quantity;
   }
 
+  /** Gives back reserved units; releasing more than is reserved is refused and changes nothing. */
   release(sku: string, quantity: number): void {
     assertQuantity(quantity);
-    const level = this.#level(sku);
-    level.reserved = Math.max(0, level.reserved - quantity);
+    const level = this.#levels.get(sku);
+    const reserved = level?.reserved ?? 0;
+    if (!level || reserved < quantity) {
+      throw new ConflictError(
+        `cannot release ${quantity} of ${sku}: only ${reserved} reserved`,
+      );
+    }
+    level.reserved -= quantity;
   }
 
   #level(sku: string): StockLevel {
