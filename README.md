@@ -33,6 +33,7 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `GET /products/:sku`      | One product                                |
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
+| `PATCH /orders/:id`       | Replaces a pending order's lines: `{ "lines": [{ "sku", "quantity" }] }`. SKUs already on the order keep their price; stock follows the difference |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
 
