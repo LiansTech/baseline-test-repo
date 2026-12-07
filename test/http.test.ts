@@ -66,3 +66,94 @@ describe('HTTP API', () => {
     expect(await request('GET', '/health')).toMatchObject({ status: 200 });
   });
 });
+
+describe('POST /orders with a malformed body', () => {
+  const invalid = (...details: Array<{ path: string; message: string }>) => ({
+    status: 400,
+    body: { error: 'invalid order', details },
+  });
+
+  it('reports a missing body or one that is not an object at "body"', async () => {
+    const { request } = await start();
+    const notObject = invalid({ path: 'body', message: 'must be a JSON object' });
+    expect(await request('POST', '/orders')).toEqual(notObject);
+    expect(await request('POST', '/orders', null)).toEqual(notObject);
+    expect(await request('POST', '/orders', [{ sku: 'A', quantity: 1 }])).toEqual(notObject);
+    expect(await request('POST', '/orders', 'A')).toEqual(notObject);
+  });
+
+  it('reports missing, non-list or empty lines at "lines"', async () => {
+    const { request } = await start();
+    const notList = invalid({ path: 'lines', message: 'must be a list of order lines' });
+    expect(await request('POST', '/orders', {})).toEqual(notList);
+    expect(await request('POST', '/orders', { lines: 5 })).toEqual(notList);
+    expect(await request('POST', '/orders', { lines: [] })).toEqual(
+      invalid({ path: 'lines', message: 'must have at least one line' }),
+    );
+  });
+
+  it('reports a bad sku at "lines[i].sku" instead of looking it up', async () => {
+    const { request } = await start();
+    const badSku = (i: number) => ({ path: `lines[${i}].sku`, message: 'must be a non-empty string' });
+    const lines = [
+      { sku: 'A', quantity: 1 },
+      { sku: 5, quantity: 1 },
+      { sku: '', quantity: 1 },
+      { quantity: 1 },
+    ];
+    expect(await request('POST', '/orders', { lines })).toEqual(
+      invalid(badSku(1), badSku(2), badSku(3)),
+    );
+  });
+
+  it('reports a bad quantity at "lines[i].quantity"', async () => {
+    const { request } = await start();
+    const badQty = (i: number) => ({
+      path: `lines[${i}].quantity`,
+      message: 'must be a positive whole number',
+    });
+    const lines = [
+      { sku: 'A', quantity: 0 },
+      { sku: 'A', quantity: -1 },
+      { sku: 'A', quantity: 1.5 },
+      { sku: 'A', quantity: '2' },
+      { sku: 'A' },
+      { sku: 'A', quantity: 1 },
+    ];
+    expect(await request('POST', '/orders', { lines })).toEqual(
+      invalid(badQty(0), badQty(1), badQty(2), badQty(3), badQty(4)),
+    );
+  });
+
+  it('reports every problem on every line, and lines that are not objects', async () => {
+    const { request } = await start();
+    const lines = [{ sku: 7, quantity: 0 }, 'A', { sku: 'B', quantity: 1 }];
+    expect(await request('POST', '/orders', { lines })).toEqual(
+      invalid(
+        { path: 'lines[0].sku', message: 'must be a non-empty string' },
+        { path: 'lines[0].quantity', message: 'must be a positive whole number' },
+        { path: 'lines[1]', message: 'must be an object with sku and quantity' },
+      ),
+    );
+  });
+
+  it('reserves nothing when the body is rejected', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }, { sku: 'A', quantity: 0 }] });
+    expect((await request('GET', '/products/A')).body).toMatchObject({ available: 10 });
+  });
+
+  it('still places a valid body, and still answers 404 and 409 from the service', async () => {
+    const { request } = await start();
+    expect((await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] })).status).toBe(
+      201,
+    );
+    expect(await request('POST', '/orders', { lines: [{ sku: 'nope', quantity: 1 }] })).toEqual({
+      status: 404,
+      body: { error: 'product nope not found' },
+    });
+    const short = await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 4 }] });
+    expect(short.status).toBe(409);
+    expect(short.body).not.toHaveProperty('details');
+  });
+});

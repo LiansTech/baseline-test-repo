@@ -16,10 +16,20 @@ export class NotFoundError extends DomainError {
   }
 }
 
+/** One problem with a request field, such as `lines[0].quantity`. */
+export interface FieldProblem {
+  path: string;
+  message: string;
+}
+
 /** The request itself is wrong: a bad value or a missing field. */
 export class ValidationError extends DomainError {
-  constructor(message: string) {
+  /** Every field at fault, when the request was checked field by field. */
+  readonly details?: FieldProblem[];
+
+  constructor(message: string, details?: FieldProblem[]) {
     super(message, 400);
+    if (details) this.details = details;
   }
 }
 
