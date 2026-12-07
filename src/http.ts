@@ -34,6 +34,16 @@ function route(method: string, path: string, handler: Route['handler']): Route {
   return { method, pattern: new RegExp(`^${source}$`), keys, handler };
 }
 
+const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+
+function parseThreshold(raw: string | null): number {
+  if (raw === null) return DEFAULT_LOW_STOCK_THRESHOLD;
+  if (!/^\d+$/.test(raw)) {
+    throw new ValidationError('threshold must be a whole number, 0 or more');
+  }
+  return Number(raw);
+}
+
 function routes({ catalog, inventory, orders }: Services): Route[] {
   const productView = (product: Product) => ({
     ...product,
@@ -48,6 +58,16 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('GET', '/products/:sku', ({ param }) => ({
       body: productView(catalog.get(param('sku'))),
     })),
+    route('GET', '/inventory/low-stock', ({ query }) => {
+      const threshold = parseThreshold(query.get('threshold'));
+      // catalog.list is already in SKU order and the sort is stable, so ties stay by SKU.
+      const low = catalog
+        .list()
+        .map(({ sku, name }) => ({ sku, name, available: inventory.available(sku) }))
+        .filter((item) => item.available <= threshold)
+        .sort((a, b) => a.available - b.available);
+      return { body: low };
+    }),
     route('POST', '/orders', ({ body }) => ({
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
