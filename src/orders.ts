@@ -114,7 +114,16 @@ export class OrderService {
     if (order.status === 'cancelled') {
       throw new ConflictError(`order ${id} is already cancelled`);
     }
-    for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
+    const released: OrderLine[] = [];
+    try {
+      for (const line of order.lines) {
+        this.#deps.inventory.release(line.sku, line.quantity);
+        released.push(line);
+      }
+    } catch (err) {
+      for (const line of released) this.#deps.inventory.reserve(line.sku, line.quantity);
+      throw err;
+    }
     return this.#update(order, { status: 'cancelled' });
   }
 

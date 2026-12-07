@@ -116,6 +116,24 @@ describe('OrderService lifecycle', () => {
     expect(orders.get(other.id).status).toBe('pending');
   });
 
+  it('puts back the stock it released when a later line cannot be released', () => {
+    const { orders, inventory } = services();
+    const { id } = orders.create({
+      lines: [
+        { sku: 'A', quantity: 2 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    inventory.release('B', 1);
+    const before = { order: orders.get(id), levels: inventory.levels() };
+
+    expect(() => orders.cancel(id)).toThrow(ConflictError);
+
+    expect(orders.get(id)).toEqual(before.order);
+    expect(inventory.levels()).toEqual(before.levels);
+    expect(inventory.level('A').reserved).toBe(2);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
