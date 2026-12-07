@@ -114,6 +114,15 @@ export class OrderService {
     if (order.status === 'cancelled') {
       throw new ConflictError(`order ${id} is already cancelled`);
     }
+    // Check every line before releasing any, so a refusal leaves stock and order untouched.
+    const wanted = new Map<string, number>();
+    for (const line of order.lines) wanted.set(line.sku, (wanted.get(line.sku) ?? 0) + line.quantity);
+    for (const [sku, quantity] of wanted) {
+      const { reserved } = this.#deps.inventory.level(sku);
+      if (reserved < quantity) {
+        throw new ConflictError(`cannot cancel order ${id}: only ${reserved} of ${sku} reserved, needs ${quantity}`);
+      }
+    }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
   }

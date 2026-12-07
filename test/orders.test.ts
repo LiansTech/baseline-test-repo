@@ -118,6 +118,19 @@ describe('OrderService lifecycle', () => {
     expect(inventory.levels()).toEqual(stockBefore);
   });
 
+  it('refuses a cancel whose stock is no longer reserved and releases nothing', () => {
+    const { orders, inventory } = services();
+    const order = orders.create({ lines: [{ sku: 'A', quantity: 2 }, { sku: 'B', quantity: 1 }] });
+    inventory.release('B', 1);
+    const stockBefore = inventory.levels();
+
+    expect(() => orders.cancel(order.id)).toThrow(ConflictError);
+
+    expect(orders.get(order.id).status).toBe('pending');
+    expect(inventory.levels()).toEqual(stockBefore);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 10, reserved: 2 });
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
