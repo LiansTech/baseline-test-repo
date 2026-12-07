@@ -3,7 +3,7 @@ import type { Services } from './app.ts';
 import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
 import { formatCents } from './money.ts';
-import type { NewOrder, Order } from './orders.ts';
+import type { NewOrder, NewRefund, Order } from './orders.ts';
 
 interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
@@ -59,6 +59,11 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('POST', '/orders/:id/cancel', ({ param }) => ({
       body: orderView(orders.cancel(param('id'))),
     })),
+    route('POST', '/orders/:id/refunds', ({ param, body }) => ({
+      status: 201,
+      body: orders.refund(param('id'), body as NewRefund),
+    })),
+    route('GET', '/orders/:id/refunds', ({ param }) => ({ body: orders.refunds(param('id')) })),
   ];
 }
 
