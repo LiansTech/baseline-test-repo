@@ -117,9 +117,23 @@ export class OrderService {
     if (order.status !== 'paid') {
       throw new ConflictError(`order ${id} is ${order.status}; only a paid order can be shipped`);
     }
-    for (const line of order.lines) this.#deps.inventory.ship(line.sku, line.quantity);
+    const { inventory } = this.#deps;
+    const shipped: OrderLine[] = [];
+    try {
+      for (const line of order.lines) {
+        inventory.ship(line.sku, line.quantity);
+        shipped.push(line);
+      }
+    } catch (error) {
+      // Put back what already left so a failed ship changes nothing.
+      for (const line of shipped) {
+        inventory.receive(line.sku, line.quantity);
+        inventory.reserve(line.sku, line.quantity);
+      }
+      throw error;
+    }
     const now = this.#deps.now().toISOString();
-    return this.#update(order, { status: 'shipped', shippedAt: now });
+    return this.#update(order, { status: 'shipped', shippedAt: now }, now);
   }
 
   /** Cancels the order and gives its reserved stock back. A shipped order cannot be cancelled. */
@@ -138,8 +152,8 @@ export class OrderService {
     return order;
   }
 
-  #update(order: Order, patch: Partial<Order>): Order {
-    Object.assign(order, patch, { updatedAt: this.#deps.now().toISOString() });
+  #update(order: Order, patch: Partial<Order>, at = this.#deps.now().toISOString()): Order {
+    Object.assign(order, patch, { updatedAt: at });
     return structuredClone(order);
   }
 }

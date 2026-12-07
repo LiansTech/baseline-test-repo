@@ -128,6 +128,34 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(1);
   });
 
+  it('leaves stock and the order untouched when a later line cannot ship', () => {
+    const { orders, inventory } = services();
+    const { id } = orders.create({
+      lines: [
+        { sku: 'B', quantity: 1 },
+        { sku: 'A', quantity: 1 },
+      ],
+    });
+    orders.pay(id);
+    inventory.release('A', 1);
+
+    const before = { order: orders.get(id), stock: inventory.levels() };
+    expect(() => orders.ship(id)).toThrow(ConflictError);
+    expect({ order: orders.get(id), stock: inventory.levels() }).toEqual(before);
+  });
+
+  it('stamps shippedAt and updatedAt from a single clock read', () => {
+    let tick = Date.parse('2026-01-01T12:00:00.000Z');
+    const { orders } = createApp({
+      seed: structuredClone(TEST_SEED),
+      now: () => new Date((tick += 1)),
+    });
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    orders.pay(id);
+    const shipped = orders.ship(id);
+    expect(shipped.updatedAt).toBe(shipped.shippedAt);
+  });
+
   it('refuses to ship an order that is pending, cancelled or already shipped', () => {
     const { orders, inventory } = services();
     const pending = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
