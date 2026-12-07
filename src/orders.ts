@@ -198,6 +198,7 @@ export class OrderService {
     const taxCents =
       percentOf(refundedSubtotal + subtotalCents, this.#deps.taxRateBasisPoints) - refundedTax;
 
+    const now = this.#deps.now().toISOString();
     for (const { sku, quantity } of lines) this.#deps.inventory.release(sku, quantity);
     const refund: Refund = {
       id: `ref_${this.#nextRefundId++}`,
@@ -206,17 +207,21 @@ export class OrderService {
       subtotalCents,
       taxCents,
       amountCents: subtotalCents + taxCents,
-      createdAt: this.#deps.now().toISOString(),
+      createdAt: now,
     };
     this.#refunds.set(id, [...earlier, refund]);
 
     const everyUnit = order.lines.every(
       (line) => (refunded.get(line.sku) ?? 0) + (wanted.get(line.sku) ?? 0) === line.quantity,
     );
-    this.#update(order, {
-      refundedCents: order.refundedCents + refund.amountCents,
-      ...(everyUnit ? { status: 'refunded' as const } : {}),
-    });
+    this.#update(
+      order,
+      {
+        refundedCents: order.refundedCents + refund.amountCents,
+        ...(everyUnit ? { status: 'refunded' as const } : {}),
+      },
+      now,
+    );
     return structuredClone(refund);
   }
 
@@ -243,8 +248,9 @@ export class OrderService {
     return quantities;
   }
 
-  #update(order: Order, patch: Partial<Order>): Order {
-    Object.assign(order, patch, { updatedAt: this.#deps.now().toISOString() });
+  /** Pass `now` when the caller stamps other records in the same change, so they agree. */
+  #update(order: Order, patch: Partial<Order>, now = this.#deps.now().toISOString()): Order {
+    Object.assign(order, patch, { updatedAt: now });
     return structuredClone(order);
   }
 }

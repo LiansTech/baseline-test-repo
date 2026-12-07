@@ -79,6 +79,20 @@ describe('OrderService.refund', () => {
     expect(orders.get(id)).toMatchObject({ status: 'paid', refundedCents: 1081 });
   });
 
+  it('stamps the refund and the order with the same time', () => {
+    let tick = Date.parse('2026-01-01T12:00:00.000Z');
+    const { orders } = createApp({
+      seed: structuredClone(TEST_SEED),
+      now: () => new Date(tick++),
+    });
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    orders.pay(id);
+
+    const refund = orders.refund(id, { lines: [{ sku: 'A', quantity: 1 }] });
+
+    expect(orders.get(id).updatedAt).toBe(refund.createdAt);
+  });
+
   it('starts every order with nothing refunded', () => {
     const { orders, id } = paidOrder([{ sku: 'A', quantity: 1 }]);
     expect(orders.get(id).refundedCents).toBe(0);
