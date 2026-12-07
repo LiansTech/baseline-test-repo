@@ -1,9 +1,10 @@
 import type { PriceUpdate } from './catalog.ts';
 import { ValidationError } from './errors.ts';
+import { assertPrice } from './money.ts';
 
 /**
  * Checks that a request body is a list of `{ sku, priceCents }` objects.
- * Prices, duplicates and unknown SKUs are the catalog's to judge.
+ * Duplicates and unknown SKUs are the catalog's to judge.
  */
 export function parsePriceUpdates(body: unknown): PriceUpdate[] {
   if (!Array.isArray(body)) {
@@ -17,6 +18,6 @@ export function parsePriceUpdates(body: unknown): PriceUpdate[] {
     if (typeof sku !== 'string' || !sku.trim()) {
       throw new ValidationError(`item ${i} needs a non-empty sku`);
     }
-    return { sku, priceCents: priceCents as number };
+    return { sku, priceCents: assertPrice(priceCents, `item ${i} price`) };
   });
 }

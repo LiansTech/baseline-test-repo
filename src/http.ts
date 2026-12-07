@@ -46,7 +46,8 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
   return [
     route('GET', '/health', () => ({ body: { ok: true } })),
     route('GET', '/products', () => ({ body: catalog.list().map(productView) })),
-    // Before /products/:sku so the literal path is never read as a SKU.
+    // Routes match on path, then method: only PUT reaches this one; GET on
+    // /products/prices still falls through to /products/:sku (a 404).
     route('PUT', '/products/prices', ({ body }) => ({
       body: { products: catalog.setPrices(parsePriceUpdates(body)).map(productView) },
     })),
