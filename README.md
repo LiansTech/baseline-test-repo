@@ -2,7 +2,9 @@
 
 A small orders and inventory service with a JSON HTTP API. Products live in a
 catalog, stock is tracked per SKU, and an order reserves its stock when it is
-placed and gives it back when it is cancelled. Everything is in memory.
+placed and gives it back when it is cancelled. An order left unpaid expires
+after `orderTtlMinutes` (30 by default; see `createApp`) and gives its stock
+back too. Everything is in memory.
 
 ```sh
 pnpm install
@@ -35,6 +37,10 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `GET /orders/:id`         | One order                                  |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
+| `POST /orders/expire`     | Expires every pending order past its `expiresAt`: `{ "expired": ["<id>", ...] }`, oldest first |
+
+A pending order that is past its `expiresAt` is also expired as soon as it is
+read or acted on, so it never shows as pending; the sweep is for a scheduler.
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.
