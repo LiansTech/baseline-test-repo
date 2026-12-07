@@ -31,6 +31,7 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `GET /health`             | `{ "ok": true }`                           |
 | `GET /products`           | Active products with price and stock       |
 | `GET /products/:sku`      | One product                                |
+| `GET /inventory/low-stock?threshold=<n>` | Active products with at most `n` (default 5) available, lowest first |
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |

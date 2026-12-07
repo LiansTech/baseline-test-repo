@@ -36,6 +36,50 @@ describe('HTTP API', () => {
     expect((await request('GET', '/products/nope')).status).toBe(404);
   });
 
+  it('reports stock at or below 5 by default, lowest first, without inactive products', async () => {
+    const { request } = await start();
+    expect(await request('GET', '/inventory/low-stock')).toEqual({
+      status: 200,
+      body: [
+        { sku: 'C', name: 'Cherry', available: 0 },
+        { sku: 'B', name: 'Banana', available: 3 },
+      ],
+    });
+  });
+
+  it('takes a custom threshold, counting reserved units as unavailable', async () => {
+    const { request } = await start();
+    expect((await request('GET', '/inventory/low-stock?threshold=0')).body).toEqual([
+      { sku: 'C', name: 'Cherry', available: 0 },
+    ]);
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    expect((await request('GET', '/inventory/low-stock?threshold=8')).body).toEqual([
+      { sku: 'C', name: 'Cherry', available: 0 },
+      { sku: 'B', name: 'Banana', available: 3 },
+      { sku: 'A', name: 'Apple', available: 8 },
+    ]);
+  });
+
+  it('breaks ties by SKU and counts a product with no stock row as 0', async () => {
+    const { app, request } = await start();
+    app.catalog.add({ sku: 'AA', name: 'Apricot', priceCents: 100, active: true });
+    expect((await request('GET', '/inventory/low-stock?threshold=0')).body).toEqual([
+      { sku: 'AA', name: 'Apricot', available: 0 },
+      { sku: 'C', name: 'Cherry', available: 0 },
+    ]);
+  });
+
+  it.each(['', '-1', '1.5', 'abc', '1e3', '%205'])(
+    'rejects the low-stock threshold "%s"',
+    async (threshold) => {
+      const { request } = await start();
+      expect(await request('GET', `/inventory/low-stock?threshold=${threshold}`)).toEqual({
+        status: 400,
+        body: { error: 'threshold must be a whole number, 0 or more' },
+      });
+    },
+  );
+
   it('places, reads, pays and cancels an order', async () => {
     const { request } = await start();
     const created = await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
