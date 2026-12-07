@@ -53,6 +53,9 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
       body: orderView(orders.create(body as NewOrder)),
     })),
     route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
+    route('PATCH', '/orders/:id', ({ param, body }) => ({
+      body: orderView(orders.update(param('id'), body as NewOrder)),
+    })),
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),
     })),

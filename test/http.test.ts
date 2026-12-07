@@ -49,6 +49,67 @@ describe('HTTP API', () => {
     });
   });
 
+  it('changes the lines of a pending order', async () => {
+    const { app, request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    app.catalog.setPrice('A', 1200);
+    const changed = await request('PATCH', '/orders/ord_1', {
+      lines: [
+        { sku: 'A', quantity: 1 },
+        { sku: 'B', quantity: 2 },
+      ],
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({
+      id: 'ord_1',
+      status: 'pending',
+      lines: [
+        { sku: 'A', name: 'Apple', quantity: 1, unitCents: 1000, lineCents: 1000 },
+        { sku: 'B', name: 'Banana', quantity: 2, unitCents: 250, lineCents: 500 },
+      ],
+      subtotalCents: 1500,
+      taxCents: 122,
+      totalCents: 1622,
+      total: '$16.22',
+    });
+    expect(changed.body).toEqual((await request('GET', '/orders/ord_1')).body);
+    expect((await request('GET', '/products/A')).body).toMatchObject({ available: 9 });
+    expect((await request('GET', '/products/B')).body).toMatchObject({ available: 1 });
+  });
+
+  it('refuses order changes with the right status, changing nothing', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    const before = (await request('GET', '/orders/ord_1')).body;
+    const patch = (lines: unknown) => request('PATCH', '/orders/ord_1', { lines });
+
+    const unknown = await request('PATCH', '/orders/ord_9', { lines: [{ sku: 'A', quantity: 1 }] });
+    expect(unknown.status).toBe(404);
+    expect((await patch([])).status).toBe(400);
+    expect((await patch([{ sku: 'A', quantity: 0 }])).status).toBe(400);
+    expect((await patch([{ sku: 'OLD', quantity: 1 }])).status).toBe(400);
+    expect((await patch([{ sku: 'nope', quantity: 1 }])).status).toBe(404);
+    // A could drop to 1, but C has no stock: the whole change is refused.
+    const short = await patch([
+      { sku: 'A', quantity: 1 },
+      { sku: 'C', quantity: 1 },
+    ]);
+    expect(short.status).toBe(409);
+    expect((await request('PATCH', '/orders/ord_1')).status).toBe(400);
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(before);
+    expect((await request('GET', '/products/A')).body).toMatchObject({ available: 8 });
+
+    await request('POST', '/orders/ord_1/pay');
+    expect((await patch([{ sku: 'A', quantity: 1 }])).status).toBe(409);
+  });
+
+  it('answers 404 for an unknown order', async () => {
+    const { request } = await start();
+    expect((await request('GET', '/orders/ord_9')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_9/pay')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_9/cancel')).status).toBe(404);
+  });
+
   it('maps errors to status codes', async () => {
     const { request } = await start();
     expect((await request('POST', '/orders', { lines: [{ sku: 'C', quantity: 1 }] })).status).toBe(
