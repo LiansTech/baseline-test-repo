@@ -59,6 +59,64 @@ describe('HTTP API', () => {
     expect((await request('DELETE', '/health')).status).toBe(405);
   });
 
+  it('applies a coupon and answers with the order as GET shows it', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', {
+      lines: [
+        { sku: 'A', quantity: 2 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    const applied = await request('POST', '/orders/ord_1/coupon', { code: 'save10' });
+    expect(applied.status).toBe(200);
+    expect(applied.body).toMatchObject({
+      id: 'ord_1',
+      couponCode: 'SAVE10',
+      subtotalCents: 2250,
+      discountCents: 225,
+      taxCents: 164,
+      totalCents: 2189,
+      total: '$21.89',
+    });
+    expect(await request('GET', '/orders/ord_1')).toEqual(applied);
+  });
+
+  it('shows a new order with no coupon', async () => {
+    const { request } = await start();
+    const created = await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    expect(created.body).toMatchObject({ couponCode: null, discountCents: 0 });
+  });
+
+  it('answers 400 for a bad coupon and changes nothing', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    const before = await request('GET', '/orders/ord_1');
+
+    const unknown = await request('POST', '/orders/ord_1/coupon', { code: 'NOPE' });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.error).toMatch(/unknown coupon/);
+    const tooSmall = await request('POST', '/orders/ord_1/coupon', { code: 'FIVEOFF' });
+    expect(tooSmall.status).toBe(400);
+    expect(tooSmall.body.error).toMatch(/\$20\.00/);
+    expect((await request('POST', '/orders/ord_1/coupon')).status).toBe(400);
+    expect((await request('POST', '/orders/ord_1/coupon', { code: 10 })).status).toBe(400);
+    expect((await request('POST', '/orders/ord_1/coupon', { code: '  ' })).status).toBe(400);
+    expect((await request('POST', '/orders/ord_1/coupon', ['SAVE10'])).status).toBe(400);
+
+    expect(await request('GET', '/orders/ord_1')).toEqual(before);
+  });
+
+  it('answers 409 for a second coupon or an order that is not pending', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    expect((await request('POST', '/orders/ord_1/coupon', { code: 'FIVEOFF' })).status).toBe(200);
+    expect((await request('POST', '/orders/ord_1/coupon', { code: 'SAVE10' })).status).toBe(409);
+
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    await request('POST', '/orders/ord_2/pay');
+    expect((await request('POST', '/orders/ord_2/coupon', { code: 'SAVE10' })).status).toBe(409);
+  });
+
   it('rejects a body that is not JSON', async () => {
     const { port, request } = await start();
     const res = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST', body: '{nope' });

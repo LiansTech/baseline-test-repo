@@ -56,10 +56,23 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),
     })),
+    route('POST', '/orders/:id/coupon', ({ param, body }) => ({
+      body: orderView(orders.applyCoupon(param('id'), stringField(body, 'code'))),
+    })),
     route('POST', '/orders/:id/cancel', ({ param }) => ({
       body: orderView(orders.cancel(param('id'))),
     })),
   ];
+}
+
+/** `body[name]` when it is a non-empty string; a `ValidationError` otherwise. */
+function stringField(body: unknown, name: string): string {
+  const value =
+    typeof body === 'object' && body !== null ? (body as Record<string, unknown>)[name] : undefined;
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new ValidationError(`${name} must be a non-empty string`);
+  }
+  return value;
 }
 
 /** The JSON API over `services`. Not listening yet: the caller picks the port. */

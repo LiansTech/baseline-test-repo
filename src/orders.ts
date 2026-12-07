@@ -1,4 +1,5 @@
 import type { Catalog } from './catalog.ts';
+import { redeem } from './coupons.ts';
 import { ConflictError, ValidationError } from './errors.ts';
 import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
@@ -19,6 +20,8 @@ export interface Order extends Totals {
   id: string;
   status: OrderStatus;
   lines: OrderLine[];
+  /** The coupon applied to the order, upper case; null until one is. */
+  couponCode: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -83,6 +86,7 @@ export class OrderService {
       id: `ord_${this.#nextId++}`,
       status: 'pending',
       lines,
+      couponCode: null,
       ...totals(lines, this.#deps.taxRateBasisPoints),
       createdAt: now,
       updatedAt: now,
@@ -106,6 +110,27 @@ export class OrderService {
       throw new ConflictError(`order ${id} is ${order.status}; only a pending order can be paid`);
     }
     return this.#update(order, { status: 'paid' });
+  }
+
+  /**
+   * Applies coupon `code` (any case) to a pending order and reprices it: tax is
+   * then charged on the subtotal minus the discount. One coupon per order.
+   */
+  applyCoupon(id: string, code: string): Order {
+    const order = this.#stored(id);
+    if (order.status !== 'pending') {
+      throw new ConflictError(
+        `order ${id} is ${order.status}; only a pending order can take a coupon`,
+      );
+    }
+    if (order.couponCode !== null) {
+      throw new ConflictError(`order ${id} already has coupon ${order.couponCode}`);
+    }
+    const { code: couponCode, discountCents } = redeem(code, order.subtotalCents);
+    return this.#update(order, {
+      couponCode,
+      ...totals(order.lines, this.#deps.taxRateBasisPoints, discountCents),
+    });
   }
 
   /** Cancels the order and gives its reserved stock back. */
