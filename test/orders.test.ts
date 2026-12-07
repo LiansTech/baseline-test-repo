@@ -136,6 +136,15 @@ describe('OrderService.ship', () => {
     expect(inventory.level('B')).toEqual({ sku: 'B', onHand: 2, reserved: 0 });
   });
 
+  it('stamps shippedAt and updatedAt from a single clock read', () => {
+    let ms = Date.parse('2026-01-01T12:00:00.000Z');
+    const app = createApp({ seed: structuredClone(TEST_SEED), now: () => new Date(ms++) });
+    const { id } = app.orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    app.orders.pay(id);
+    const shipped = app.orders.ship(id);
+    expect(shipped.shippedAt).toBe(shipped.updatedAt);
+  });
+
   it('leaves what other orders can buy unchanged', () => {
     const { orders, inventory, id } = placed([{ sku: 'A', quantity: 3 }]);
     orders.create({ lines: [{ sku: 'A', quantity: 2 }] });

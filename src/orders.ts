@@ -126,7 +126,7 @@ export class OrderService {
     }
     for (const line of order.lines) this.#deps.inventory.ship(line.sku, line.quantity);
     const now = this.#deps.now().toISOString();
-    return this.#update(order, { status: 'shipped', shippedAt: now });
+    return this.#update(order, { status: 'shipped', shippedAt: now }, now);
   }
 
   /** Cancels the order and gives its reserved stock back. */
@@ -145,8 +145,9 @@ export class OrderService {
     return order;
   }
 
-  #update(order: Order, patch: Partial<Order>): Order {
-    Object.assign(order, patch, { updatedAt: this.#deps.now().toISOString() });
+  /** Applies `patch` and stamps `updatedAt`; pass `now` when the patch carries the same moment. */
+  #update(order: Order, patch: Partial<Order>, now = this.#deps.now().toISOString()): Order {
+    Object.assign(order, patch, { updatedAt: now });
     return structuredClone(order);
   }
 }
