@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp, type AppOptions } from '../src/app.ts';
 import { ConflictError } from '../src/errors.ts';
+import { MAX_ORDER_TTL_MINUTES } from '../src/orders.ts';
 import { startApp, TEST_SEED } from './helpers.ts';
 
 const START = Date.parse('2026-01-01T12:00:00.000Z');
@@ -48,12 +49,23 @@ describe('order expiry window', () => {
     expect(orders.cancel(cancelled.id).expiresAt).toBe('2026-01-01T12:30:00.000Z');
   });
 
-  it.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])(
-    'refuses a window of %s minutes',
-    (orderTtlMinutes) => {
-      expect(() => createApp({ orderTtlMinutes })).toThrow(RangeError);
-    },
-  );
+  it.each([
+    0,
+    -5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    1e13,
+    8.64e15 / MINUTE,
+    MAX_ORDER_TTL_MINUTES + 1,
+  ])('refuses a window of %s minutes', (orderTtlMinutes) => {
+    expect(() => createApp({ orderTtlMinutes })).toThrow(RangeError);
+  });
+
+  it('accepts the longest window and still stamps a valid expiresAt', () => {
+    const { orders } = services({ orderTtlMinutes: MAX_ORDER_TTL_MINUTES });
+    const order = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    expect(Date.parse(order.expiresAt)).toBe(START + MAX_ORDER_TTL_MINUTES * MINUTE);
+  });
 });
 
 describe('expiring a pending order', () => {

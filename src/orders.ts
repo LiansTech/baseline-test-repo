@@ -29,6 +29,13 @@ export interface NewOrder {
   lines: Array<{ sku: string; quantity: number }>;
 }
 
+/**
+ * The longest expiry window accepted: half the ±8.64e15 ms a Date can hold,
+ * so `now + window` stays a valid timestamp for any clock reading before
+ * roughly the year 138,000. A longer window would make every create throw.
+ */
+export const MAX_ORDER_TTL_MINUTES = 8.64e15 / 2 / 60_000;
+
 export interface OrderServiceDeps {
   catalog: Catalog;
   inventory: Inventory;
@@ -51,8 +58,11 @@ export class OrderService {
   #deps: Required<OrderServiceDeps>;
 
   constructor(deps: OrderServiceDeps) {
-    if (!Number.isFinite(deps.orderTtlMinutes) || deps.orderTtlMinutes <= 0) {
-      throw new RangeError(`orderTtlMinutes must be a positive number, got ${deps.orderTtlMinutes}`);
+    const ttl = deps.orderTtlMinutes;
+    if (!Number.isFinite(ttl) || ttl <= 0 || ttl > MAX_ORDER_TTL_MINUTES) {
+      throw new RangeError(
+        `orderTtlMinutes must be a positive number up to ${MAX_ORDER_TTL_MINUTES}, got ${ttl}`,
+      );
     }
     this.#deps = { now: () => new Date(), ...deps };
   }
