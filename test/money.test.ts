@@ -8,6 +8,14 @@ describe('formatCents', () => {
     expect(formatCents(5)).toBe('$0.05');
     expect(formatCents(1234)).toBe('$12.34');
     expect(formatCents(250000)).toBe('$2500.00');
+    expect(formatCents(1)).toBe('$0.01');
+  });
+
+  it('puts the minus sign in front of negative amounts', () => {
+    expect(formatCents(-1)).toBe('-$0.01');
+    expect(formatCents(-50)).toBe('-$0.50');
+    expect(formatCents(-150)).toBe('-$1.50');
+    expect(formatCents(-100000)).toBe('-$1000.00');
   });
 });
 
