@@ -9,6 +9,11 @@ export interface Product {
   active: boolean;
 }
 
+export interface PriceUpdate {
+  sku: string;
+  priceCents: Cents;
+}
+
 /** The products on sale, keyed by SKU. Callers get copies, never the stored rows. */
 export class Catalog {
   #products = new Map<string, Product>();
@@ -51,6 +56,39 @@ export class Catalog {
     const product = this.#stored(sku);
     product.priceCents = priceCents;
     return { ...product };
+  }
+
+  /**
+   * Changes several prices at once, every one or none. The whole batch is
+   * checked first (400 for a bad list, entry or price, or a repeated SKU;
+   * 404 for an unknown SKU) before any price changes. Orders already placed
+   * keep the prices they were placed at. Returns the products in input order.
+   */
+  setPrices(updates: unknown): Product[] {
+    if (!Array.isArray(updates)) {
+      throw new ValidationError('body must be a list of { sku, priceCents }');
+    }
+    if (updates.length === 0) throw new ValidationError('the list of prices must not be empty');
+    const seen = new Set<string>();
+    const checked = updates.map((entry: unknown, i): PriceUpdate => {
+      if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+        throw new ValidationError(`[${i}] must be an object with sku and priceCents`);
+      }
+      const { sku, priceCents } = entry as Record<string, unknown>;
+      if (typeof sku !== 'string' || !sku.trim()) {
+        throw new ValidationError(`[${i}].sku must be a non-empty string`);
+      }
+      assertPrice(priceCents, `[${i}].priceCents`);
+      if (seen.has(sku)) throw new ValidationError(`product ${sku} appears more than once`);
+      seen.add(sku);
+      return { sku, priceCents: priceCents as Cents };
+    });
+    // Look every SKU up before touching any, so an unknown one changes nothing.
+    const targets = checked.map(({ sku, priceCents }) => ({ product: this.#stored(sku), priceCents }));
+    return targets.map(({ product, priceCents }) => {
+      product.priceCents = priceCents;
+      return { ...product };
+    });
   }
 
   deactivate(sku: string): Product {
