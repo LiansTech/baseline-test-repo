@@ -93,10 +93,110 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(3);
   });
 
+  it('refuses to cancel twice and leaves stock held by other orders alone', () => {
+    const { orders, inventory } = services();
+    const first = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    orders.create({ lines: [{ sku: 'A', quantity: 3 }] });
+    orders.cancel(first.id);
+    const cancelled = orders.get(first.id);
+    const levels = inventory.levels();
+    expect(() => orders.cancel(first.id)).toThrow(ConflictError);
+    expect(orders.get(first.id)).toEqual(cancelled);
+    expect(inventory.levels()).toEqual(levels);
+    expect(inventory.available('A')).toBe(7);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
     orders.create({ lines: [{ sku: 'B', quantity: 1 }] });
     expect(orders.list().map((o) => o.id)).toEqual(['ord_1', 'ord_2']);
+  });
+});
+
+describe('OrderService.ship', () => {
+  function placed(lines = [{ sku: 'A', quantity: 2 }, { sku: 'B', quantity: 1 }]) {
+    let clock = new Date('2026-01-01T12:00:00.000Z');
+    const app = createApp({ seed: structuredClone(TEST_SEED), now: () => clock });
+    const { id } = app.orders.create({ lines });
+    return {
+      ...app,
+      id,
+      setClock: (iso: string) => {
+        clock = new Date(iso);
+      },
+    };
+  }
+
+  it('starts every order with shippedAt null', () => {
+    const { orders, id } = placed();
+    expect(orders.get(id).shippedAt).toBeNull();
+    expect(orders.pay(id).shippedAt).toBeNull();
+  });
+
+  it('ships a paid order, stamps shippedAt and takes its units out of stock', () => {
+    const { orders, inventory, id, setClock } = placed();
+    orders.pay(id);
+    setClock('2026-01-02T09:30:00.000Z');
+    const shipped = orders.ship(id);
+    expect(shipped).toMatchObject({
+      status: 'shipped',
+      shippedAt: '2026-01-02T09:30:00.000Z',
+      updatedAt: '2026-01-02T09:30:00.000Z',
+    });
+    expect(orders.get(id)).toEqual(shipped);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 8, reserved: 0 });
+    expect(inventory.level('B')).toEqual({ sku: 'B', onHand: 2, reserved: 0 });
+  });
+
+  it('stamps shippedAt and updatedAt from a single clock read', () => {
+    let ms = Date.parse('2026-01-01T12:00:00.000Z');
+    const app = createApp({ seed: structuredClone(TEST_SEED), now: () => new Date(ms++) });
+    const { id } = app.orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    app.orders.pay(id);
+    const shipped = app.orders.ship(id);
+    expect(shipped.shippedAt).toBe(shipped.updatedAt);
+  });
+
+  it('leaves what other orders can buy unchanged', () => {
+    const { orders, inventory, id } = placed([{ sku: 'A', quantity: 3 }]);
+    orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
+    orders.pay(id);
+    expect(inventory.available('A')).toBe(5);
+    orders.ship(id);
+    expect(inventory.available('A')).toBe(5);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 7, reserved: 2 });
+  });
+
+  it.each([
+    ['pending', () => {}],
+    ['cancelled', (o: ReturnType<typeof placed>) => o.orders.cancel(o.id)],
+    [
+      'shipped',
+      (o: ReturnType<typeof placed>) => {
+        o.orders.pay(o.id);
+        o.orders.ship(o.id);
+      },
+    ],
+  ])('refuses to ship a %s order and changes nothing', (_status, prepare) => {
+    const o = placed();
+    prepare(o);
+    const order = o.orders.get(o.id);
+    const levels = o.inventory.levels();
+    o.setClock('2026-01-03T00:00:00.000Z');
+    expect(() => o.orders.ship(o.id)).toThrow(ConflictError);
+    expect(o.orders.get(o.id)).toEqual(order);
+    expect(o.inventory.levels()).toEqual(levels);
+  });
+
+  it('refuses to cancel a shipped order and changes nothing', () => {
+    const { orders, inventory, id, setClock } = placed();
+    orders.pay(id);
+    const shipped = orders.ship(id);
+    const levels = inventory.levels();
+    setClock('2026-01-03T00:00:00.000Z');
+    expect(() => orders.cancel(id)).toThrow(ConflictError);
+    expect(orders.get(id)).toEqual(shipped);
+    expect(inventory.levels()).toEqual(levels);
   });
 });

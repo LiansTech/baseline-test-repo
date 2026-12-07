@@ -30,9 +30,25 @@ describe('Inventory', () => {
     expect(inventory.available('N')).toBe(6);
   });
 
+  it('ships reserved units: onHand and reserved both drop', () => {
+    const inventory = new Inventory([{ sku: 'A', onHand: 5 }]);
+    inventory.reserve('A', 3);
+    inventory.ship('A', 2);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 3, reserved: 1 });
+    expect(inventory.available('A')).toBe(2);
+  });
+
+  it('refuses to ship more than is reserved', () => {
+    const inventory = new Inventory([{ sku: 'A', onHand: 5 }]);
+    inventory.reserve('A', 1);
+    expect(() => inventory.ship('A', 2)).toThrow(ConflictError);
+    expect(inventory.level('A')).toEqual({ sku: 'A', onHand: 5, reserved: 1 });
+  });
+
   it('only takes positive whole quantities', () => {
     const inventory = new Inventory([{ sku: 'A', onHand: 5 }]);
     expect(() => inventory.reserve('A', 0)).toThrow(ValidationError);
     expect(() => inventory.receive('A', 1.5)).toThrow(ValidationError);
+    expect(() => inventory.ship('A', -1)).toThrow(ValidationError);
   });
 });
