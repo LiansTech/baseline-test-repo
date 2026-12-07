@@ -34,7 +34,15 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
-| `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
+| `POST /orders/:id/cancel` | Cancels an order and releases its stock that hasn't been refunded |
+| `POST /orders/:id/refunds` | Refunds units of a paid order: `{ "lines": [{ "sku", "quantity" }] }` |
+| `GET /orders/:id/refunds` | The order's refunds, oldest first          |
+
+A refund gives its units back to stock and returns their price plus tax. The tax
+is worked out on everything refunded from the order so far, minus the tax
+already refunded, so refunding every unit, however split up, gives back exactly
+the order's total. An order shows the sum of its refunds as `refundedCents`, and
+becomes `refunded` once every unit is.
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.
