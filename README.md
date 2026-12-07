@@ -40,4 +40,6 @@ Request and response shapes and status codes are in [docs/api.md](docs/api.md).
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
-404 for something missing, 409 for a clash with the current state.
+404 for an unknown SKU or path, 409 for a clash with the current state.
+An unknown order id currently answers 500, not 404;
+[docs/api.md](docs/api.md) lists the statuses for each route.
