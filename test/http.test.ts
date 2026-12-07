@@ -75,6 +75,14 @@ describe('HTTP API', () => {
     expect((await request('POST', '/orders/ord_1/ship')).status).toBe(409);
   });
 
+  it('answers 404 for an unknown order id on every order route', async () => {
+    const { request } = await start();
+    expect((await request('GET', '/orders/ord_999')).status).toBe(404);
+    for (const action of ['pay', 'cancel', 'ship']) {
+      expect((await request('POST', `/orders/ord_999/${action}`)).status).toBe(404);
+    }
+  });
+
   it('maps errors to status codes', async () => {
     const { request } = await start();
     expect((await request('POST', '/orders', { lines: [{ sku: 'C', quantity: 1 }] })).status).toBe(
