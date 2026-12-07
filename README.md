@@ -38,3 +38,6 @@ Node 23.6 or later runs the TypeScript sources directly.
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.
+A malformed `POST /orders` body answers 400 with an extra `details` array
+listing every problem at once:
+`{ "error": "invalid order", "details": [{ "path": "lines[0].sku", "message": "..." }] }`.
