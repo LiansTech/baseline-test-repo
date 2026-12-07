@@ -222,6 +222,22 @@ describe('OrderService.expireDue', () => {
     expect(orders.create({ lines: [{ sku: 'B', quantity: 3 }] }).status).toBe('pending');
   });
 
+  it('frees the stock for a new order without waiting for the sweep', () => {
+    const { orders, time } = services();
+    const first = orders.create({ lines: [{ sku: 'B', quantity: 3 }] });
+    time.at(29);
+    expect(() => orders.create({ lines: [{ sku: 'B', quantity: 3 }] })).toThrow(ConflictError);
+    time.at(31);
+    const second = orders.create({ lines: [{ sku: 'B', quantity: 3 }] });
+    expect(second.status).toBe('pending');
+    expect(second.createdAt).toBe('2026-01-01T12:31:00.000Z');
+    expect(orders.get(first.id)).toMatchObject({
+      status: 'expired',
+      updatedAt: '2026-01-01T12:30:00.000Z',
+    });
+    expect(orders.expireDue()).toEqual([]);
+  });
+
   it('hands out copies', () => {
     const { orders, time } = services();
     const { id } = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });

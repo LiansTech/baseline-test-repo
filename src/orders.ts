@@ -51,6 +51,7 @@ export interface OrderServiceDeps {
  * A pending order expires once the clock reaches its `expiresAt`. Expiry is
  * applied by `expireDue` (the sweep) and also whenever an order is read or
  * acted on, so a due order never looks pending even if the sweep is late.
+ * Placing an order sweeps first, so stock a due order held is free for it.
  */
 export class OrderService {
   #orders = new Map<string, Order>();
@@ -90,6 +91,10 @@ export class OrderService {
       };
     });
 
+    // One instant for the sweep and the new order's timestamps.
+    const now = this.#deps.now();
+    for (const order of this.#orders.values()) this.#expireIfDue(order, now);
+
     const reserved: OrderLine[] = [];
     try {
       for (const line of lines) {
@@ -101,7 +106,6 @@ export class OrderService {
       throw err;
     }
 
-    const now = this.#deps.now();
     const createdAt = now.toISOString();
     const expiresAt = new Date(now.getTime() + this.#deps.orderTtlMinutes * 60_000).toISOString();
     const order: Order = {
