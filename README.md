@@ -30,6 +30,7 @@ Node 23.6 or later runs the TypeScript sources directly.
 | ------------------------- | ------------------------------------------ |
 | `GET /health`             | `{ "ok": true }`                           |
 | `GET /products`           | Active products with price and stock       |
+| `PUT /products/prices`    | Updates many prices at once, all or nothing: `[{ "sku", "priceCents" }]` |
 | `GET /products/:sku`      | One product                                |
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
