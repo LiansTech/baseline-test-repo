@@ -119,7 +119,7 @@ export class OrderService {
     }
     this.#deps.inventory.ship(order.lines);
     const now = this.#deps.now().toISOString();
-    return this.#update(order, { status: 'shipped', shippedAt: now });
+    return this.#update(order, { status: 'shipped', shippedAt: now }, now);
   }
 
   /** Cancels a pending or paid order and gives its reserved stock back. */
@@ -140,8 +140,9 @@ export class OrderService {
     return order;
   }
 
-  #update(order: Order, patch: Partial<Order>): Order {
-    Object.assign(order, patch, { updatedAt: this.#deps.now().toISOString() });
+  /** Applies `patch` and stamps `updatedAt`, from one clock read unless `now` is given. */
+  #update(order: Order, patch: Partial<Order>, now = this.#deps.now().toISOString()): Order {
+    Object.assign(order, patch, { updatedAt: now });
     return structuredClone(order);
   }
 }

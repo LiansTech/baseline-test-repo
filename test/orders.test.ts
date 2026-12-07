@@ -118,6 +118,19 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(2);
   });
 
+  it('stamps shippedAt and updatedAt from a single clock read', () => {
+    let tick = Date.parse('2026-01-01T12:00:00.000Z');
+    const { orders } = createApp({
+      seed: structuredClone(TEST_SEED),
+      now: () => new Date(tick++),
+    });
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    orders.pay(id);
+    const shipped = orders.ship(id);
+    expect(shipped.shippedAt).not.toBeNull();
+    expect(shipped.updatedAt).toBe(shipped.shippedAt);
+  });
+
   it('leaves other orders\' reservations alone when shipping', () => {
     const { orders, inventory } = services();
     const shipped = orders.create({ lines: [{ sku: 'A', quantity: 2 }] });
