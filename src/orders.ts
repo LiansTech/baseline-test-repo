@@ -4,7 +4,9 @@ import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
 
-export type OrderStatus = 'pending' | 'paid' | 'cancelled';
+export const ORDER_STATUSES = ['pending', 'paid', 'cancelled'] as const;
+
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export interface OrderLine {
   sku: string;

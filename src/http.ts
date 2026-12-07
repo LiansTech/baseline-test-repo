@@ -3,7 +3,7 @@ import type { Services } from './app.ts';
 import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
 import { formatCents } from './money.ts';
-import type { NewOrder, Order } from './orders.ts';
+import { ORDER_STATUSES, type NewOrder, type Order, type OrderStatus } from './orders.ts';
 
 interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
@@ -52,6 +52,16 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
     })),
+    route('GET', '/orders', ({ query }) => {
+      const { status, limit, offset } = parseOrderQuery(query);
+      const matching = orders.list().filter((order) => !status || order.status === status);
+      return {
+        body: {
+          orders: matching.slice(offset, offset + limit).map(orderView),
+          count: matching.length,
+        },
+      };
+    }),
     route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),
@@ -60,6 +70,35 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
       body: orderView(orders.cancel(param('id'))),
     })),
   ];
+}
+
+const DEFAULT_LIMIT = 20;
+const MAX_LIMIT = 100;
+
+/** Reads `status`, `limit` and `offset` for `GET /orders`; a bad value is a 400. */
+function parseOrderQuery(query: URLSearchParams): {
+  status: OrderStatus | undefined;
+  limit: number;
+  offset: number;
+} {
+  const status = query.get('status');
+  if (status !== null && !(ORDER_STATUSES as readonly string[]).includes(status)) {
+    throw new ValidationError(`status must be one of ${ORDER_STATUSES.join(', ')}`);
+  }
+  const limit = wholeNumber(query, 'limit', DEFAULT_LIMIT);
+  if (limit < 1 || limit > MAX_LIMIT) {
+    throw new ValidationError(`limit must be a whole number from 1 to ${MAX_LIMIT}`);
+  }
+  const offset = wholeNumber(query, 'offset', 0);
+  return { status: (status ?? undefined) as OrderStatus | undefined, limit, offset };
+}
+
+/** A query parameter of plain digits, or `fallback` when it is absent. */
+function wholeNumber(query: URLSearchParams, name: string, fallback: number): number {
+  const raw = query.get(name);
+  if (raw === null) return fallback;
+  if (!/^\d+$/.test(raw)) throw new ValidationError(`${name} must be a whole number`);
+  return Number(raw);
 }
 
 /** The JSON API over `services`. Not listening yet: the caller picks the port. */
