@@ -93,6 +93,18 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(3);
   });
 
+  it('refuses to cancel an order twice and leaves other orders\' stock held', () => {
+    const { orders, inventory } = services();
+    const before = inventory.available('A');
+    const first = orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    orders.cancel(first.id);
+    expect(inventory.available('A')).toBe(before - 1);
+    expect(() => orders.cancel(first.id)).toThrow(ConflictError);
+    expect(orders.get(first.id).status).toBe('cancelled');
+    expect(inventory.available('A')).toBe(before - 1);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });

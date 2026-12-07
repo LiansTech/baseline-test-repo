@@ -141,8 +141,9 @@ export class OrderService {
   /** Cancels the order and gives its reserved stock back. */
   cancel(id: string): Order {
     const order = this.#stored(id);
-    if (order.status === 'expired') {
-      throw new ConflictError(`order ${id} is expired; its stock has already been released`);
+    // A cancelled or expired order has already given its stock back.
+    if (order.status === 'cancelled' || order.status === 'expired') {
+      throw new ConflictError(`order ${id} is ${order.status}; its stock has already been released`);
     }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
