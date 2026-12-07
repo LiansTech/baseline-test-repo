@@ -149,9 +149,14 @@ export class OrderService {
     return this.#update(order, { lines, ...totals(lines, this.#deps.taxRateBasisPoints) });
   }
 
-  /** Cancels the order and gives its reserved stock back. */
+  /** Cancels a pending or paid order and gives its reserved stock back. */
   cancel(id: string): Order {
     const order = this.#stored(id);
+    // Checked before releasing: a second cancel would hand back units that
+    // other orders now hold.
+    if (order.status !== 'pending' && order.status !== 'paid') {
+      throw new ConflictError(`order ${id} is ${order.status}; it can't be cancelled`);
+    }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
   }
