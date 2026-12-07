@@ -9,6 +9,8 @@ interface Request {
   /** A path parameter, such as `id` in `/orders/:id`. */
   param: (name: string) => string;
   query: URLSearchParams;
+  /** A request header by its case-insensitive name; undefined when it was not sent. */
+  header: (name: string) => string | undefined;
   /** The parsed JSON body; undefined when there is none. */
   body: unknown;
 }
@@ -48,9 +50,9 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('GET', '/products/:sku', ({ param }) => ({
       body: productView(catalog.get(param('sku'))),
     })),
-    route('POST', '/orders', ({ body }) => ({
+    route('POST', '/orders', ({ body, header }) => ({
       status: 201,
-      body: orderView(orders.create(body as NewOrder)),
+      body: orderView(orders.create(body as NewOrder, header('idempotency-key'))),
     })),
     route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
     route('POST', '/orders/:id/pay', ({ param }) => ({
@@ -85,6 +87,10 @@ async function handle(table: Route[], req: IncomingMessage, res: ServerResponse)
     const reply = match.handler({
       param: (name) => params.get(name) ?? '',
       query: url.searchParams,
+      header: (name) => {
+        const value = req.headers[name.toLowerCase()];
+        return Array.isArray(value) ? value.join(', ') : value;
+      },
       body: await readJson(req),
     });
     send(res, reply.status ?? 200, reply.body);
