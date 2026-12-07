@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Services } from './app.ts';
 import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
+import { lowStock, parseThreshold } from './low-stock.ts';
 import { formatCents } from './money.ts';
 import type { NewOrder, Order } from './orders.ts';
 
@@ -47,6 +48,9 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
     route('GET', '/products', () => ({ body: catalog.list().map(productView) })),
     route('GET', '/products/:sku', ({ param }) => ({
       body: productView(catalog.get(param('sku'))),
+    })),
+    route('GET', '/inventory/low-stock', ({ query }) => ({
+      body: lowStock(catalog, inventory, parseThreshold(query.get('threshold'))),
     })),
     route('POST', '/orders', ({ body }) => ({
       status: 201,
