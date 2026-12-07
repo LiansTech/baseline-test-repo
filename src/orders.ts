@@ -1,11 +1,11 @@
-import type { Catalog, KitComponent } from "./catalog.ts";
-import { ConflictError, ValidationError } from "./errors.ts";
-import type { Inventory } from "./inventory.ts";
-import { stockNeeded } from "./kits.ts";
-import type { Cents } from "./money.ts";
-import { totals, type Totals } from "./pricing.ts";
+import type { Catalog, KitComponent } from './catalog.ts';
+import { ConflictError, ValidationError } from './errors.ts';
+import type { Inventory } from './inventory.ts';
+import { stockNeeded } from './kits.ts';
+import type { Cents } from './money.ts';
+import { totals, type Totals } from './pricing.ts';
 
-export type OrderStatus = "pending" | "paid" | "cancelled";
+export type OrderStatus = 'pending' | 'paid' | 'cancelled';
 
 export interface OrderLine {
   sku: string;
@@ -49,28 +49,22 @@ export class OrderService {
 
   /** Places an order and reserves its stock: every line or none. */
   create(input: NewOrder): Order {
-    if (input.lines.length === 0)
-      throw new ValidationError("an order needs at least one line");
+    if (input.lines.length === 0) throw new ValidationError('an order needs at least one line');
     // The same SKU twice is one line with the quantities added up.
     const quantities = new Map<string, number>();
     for (const { sku, quantity } of input.lines) {
       if (!Number.isInteger(quantity) || quantity <= 0) {
-        throw new ValidationError(
-          `quantity for ${sku} must be a positive whole number`,
-        );
+        throw new ValidationError(`quantity for ${sku} must be a positive whole number`);
       }
       quantities.set(sku, (quantities.get(sku) ?? 0) + quantity);
     }
     const lines = [...quantities].map(([sku, quantity]): OrderLine => {
       const product = this.#deps.catalog.get(sku);
-      if (!product.active)
-        throw new ValidationError(`product ${sku} is no longer sold`);
+      if (!product.active) throw new ValidationError(`product ${sku} is no longer sold`);
       // A kit is only sold while every product it is made of is.
       for (const component of product.components ?? []) {
         if (!this.#deps.catalog.get(component.sku).active) {
-          throw new ValidationError(
-            `product ${sku} is no longer sold: ${component.sku} is not`,
-          );
+          throw new ValidationError(`product ${sku} is no longer sold: ${component.sku} is not`);
         }
       }
       return {
@@ -92,15 +86,14 @@ export class OrderService {
         reserved.push([sku, quantity]);
       }
     } catch (err) {
-      for (const [sku, quantity] of reserved)
-        this.#deps.inventory.release(sku, quantity);
+      for (const [sku, quantity] of reserved) this.#deps.inventory.release(sku, quantity);
       throw err;
     }
 
     const now = this.#deps.now().toISOString();
     const order: Order = {
       id: `ord_${this.#nextId++}`,
-      status: "pending",
+      status: 'pending',
       lines,
       ...totals(lines, this.#deps.taxRateBasisPoints),
       createdAt: now,
@@ -121,19 +114,17 @@ export class OrderService {
 
   pay(id: string): Order {
     const order = this.#stored(id);
-    if (order.status !== "pending") {
-      throw new ConflictError(
-        `order ${id} is ${order.status}; only a pending order can be paid`,
-      );
+    if (order.status !== 'pending') {
+      throw new ConflictError(`order ${id} is ${order.status}; only a pending order can be paid`);
     }
-    return this.#update(order, { status: "paid" });
+    return this.#update(order, { status: 'paid' });
   }
 
   /** Cancels the order and gives its reserved stock back. */
   cancel(id: string): Order {
     const order = this.#stored(id);
     // Only an order that still holds its reservation can give it back.
-    if (order.status !== "pending" && order.status !== "paid") {
+    if (order.status !== 'pending' && order.status !== 'paid') {
       throw new ConflictError(
         `order ${id} is ${order.status}; only a pending or paid order can be cancelled`,
       );
@@ -141,7 +132,7 @@ export class OrderService {
     for (const [sku, quantity] of stockNeeded(order.lines)) {
       this.#deps.inventory.release(sku, quantity);
     }
-    return this.#update(order, { status: "cancelled" });
+    return this.#update(order, { status: 'cancelled' });
   }
 
   #stored(id: string): Order {
