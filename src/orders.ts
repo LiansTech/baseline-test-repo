@@ -135,6 +135,9 @@ export class OrderService {
     if (order.status === 'shipped') {
       throw new ConflictError(`order ${id} has shipped and can no longer be cancelled`);
     }
+    if (order.status !== 'pending' && order.status !== 'paid') {
+      throw new ConflictError(`order ${id} is ${order.status}; only a pending or paid order can be cancelled`);
+    }
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
     return this.#update(order, { status: 'cancelled' });
   }
