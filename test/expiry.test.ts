@@ -264,6 +264,31 @@ describe('HTTP: order expiry', () => {
     expect((await request('POST', '/orders/expire')).body).toEqual({ expired: [] });
   });
 
+  it('reports stock held by a due order as available, matching what POST /orders accepts', async () => {
+    const { request, time } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 3 }] });
+    time.at(29);
+    expect((await request('GET', '/products/B')).body).toMatchObject({ available: 0 });
+
+    time.at(31);
+    expect((await request('GET', '/products/B')).body).toMatchObject({ available: 3 });
+    expect(await request('GET', '/orders/ord_1')).toMatchObject({
+      body: { status: 'expired', updatedAt: '2026-01-01T12:30:00.000Z' },
+    });
+    expect((await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 3 }] })).status).toBe(
+      201,
+    );
+  });
+
+  it('lists products with stock held by a due order as available', async () => {
+    const { request, time } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 3 }] });
+    time.at(31);
+    expect((await request('GET', '/products')).body).toEqual(
+      expect.arrayContaining([expect.objectContaining({ sku: 'B', available: 3 })]),
+    );
+  });
+
   it('shows a due order as expired on read, and refuses to pay or cancel it', async () => {
     const { request, time } = await start();
     await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 3 }] });

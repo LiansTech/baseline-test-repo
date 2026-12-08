@@ -52,8 +52,9 @@ export const MAX_ORDER_TTL_MINUTES = 8.64e15 / 2 / 60_000;
  *
  * A pending order expires once the clock reaches its `expiresAt`. Expiry is
  * applied lazily, whenever the order is read or acted on, before a new order
- * reserves stock, and by `expireDue`, so an overdue order never shows up as
- * pending or holds stock a new order needs.
+ * reserves stock, and by `expireDue` (which the product routes call before
+ * reporting availability), so an overdue order never shows up as pending or
+ * holds stock a new order needs.
  */
 export class OrderService {
   #orders = new Map<string, Order>();

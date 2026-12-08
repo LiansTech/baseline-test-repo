@@ -44,10 +44,17 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
 
   return [
     route('GET', '/health', () => ({ body: { ok: true } })),
-    route('GET', '/products', () => ({ body: catalog.list().map(productView) })),
-    route('GET', '/products/:sku', ({ param }) => ({
-      body: productView(catalog.get(param('sku'))),
-    })),
+    // Availability is read after expiring due orders, so it matches the stock
+    // POST /orders would see at the same moment.
+    route('GET', '/products', () => {
+      orders.expireDue();
+      return { body: catalog.list().map(productView) };
+    }),
+    route('GET', '/products/:sku', ({ param }) => {
+      const product = catalog.get(param('sku'));
+      orders.expireDue();
+      return { body: productView(product) };
+    }),
     route('POST', '/orders', ({ body }) => ({
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
