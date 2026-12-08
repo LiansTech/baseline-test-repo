@@ -1,5 +1,6 @@
 import type { Server } from 'node:http';
 import { Catalog, type Product } from './catalog.ts';
+import { ValidationError } from './errors.ts';
 import { createHttpServer } from './http.ts';
 import { Inventory } from './inventory.ts';
 import { OrderService } from './orders.ts';
@@ -15,6 +16,7 @@ export interface App extends Services {
 }
 
 export interface Seed {
+  /** A kit comes after the products it is made of. */
   products: Product[];
   stock: Array<{ sku: string; onHand: number }>;
 }
@@ -49,6 +51,11 @@ export const DEMO_SEED: Seed = {
 export function createApp(options: AppOptions = {}): App {
   const seed = options.seed ?? { products: [], stock: [] };
   const catalog = new Catalog(seed.products);
+  for (const { sku } of seed.stock) {
+    if (catalog.find(sku)?.components) {
+      throw new ValidationError(`${sku} is a kit; it holds no stock of its own`);
+    }
+  }
   const inventory = new Inventory(seed.stock);
   const orders = new OrderService({
     catalog,

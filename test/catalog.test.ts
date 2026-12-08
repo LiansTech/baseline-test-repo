@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Catalog } from '../src/catalog.ts';
+import { Catalog, type Product } from '../src/catalog.ts';
 import { ConflictError, NotFoundError, ValidationError } from '../src/errors.ts';
 
 const apple = { sku: 'A', name: 'Apple', priceCents: 1000, active: true };
@@ -47,5 +47,80 @@ describe('Catalog', () => {
     expect(catalog.setPrice('A', 1200).priceCents).toBe(1200);
     expect(catalog.deactivate('A').active).toBe(false);
     expect(() => catalog.setPrice('A', 1.5)).toThrow(ValidationError);
+  });
+});
+
+describe('Catalog kits', () => {
+  const mug = { sku: 'MUG', name: 'Mug', priceCents: 1450, active: true };
+  const sticker = { sku: 'STK', name: 'Sticker pack', priceCents: 399, active: true };
+  const gift: Product = {
+    sku: 'GIFT',
+    name: 'Gift set',
+    priceCents: 1999,
+    active: true,
+    components: [
+      { sku: 'MUG', quantity: 1 },
+      { sku: 'STK', quantity: 2 },
+    ],
+  };
+
+  it('adds a kit made of products already in the catalog', () => {
+    const catalog = new Catalog([mug, sticker, gift]);
+    expect(catalog.get('GIFT')).toEqual(gift);
+    expect(catalog.get('MUG')).not.toHaveProperty('components');
+  });
+
+  it('hands out copies of the components', () => {
+    const input = structuredClone(gift);
+    const catalog = new Catalog([mug, sticker]);
+    catalog.add(input).components?.push({ sku: 'MUG', quantity: 9 });
+    input.components![0]!.quantity = 5;
+    catalog.get('GIFT').components![1]!.quantity = 7;
+    catalog.list()[0]!.components?.pop();
+    expect(catalog.get('GIFT').components).toEqual(gift.components);
+  });
+
+  it('rejects a component that is not in the catalog', () => {
+    const catalog = new Catalog([mug]);
+    expect(() => catalog.add(gift)).toThrow(ValidationError);
+    expect(() =>
+      catalog.add({ ...gift, sku: 'SELF', components: [{ sku: 'SELF', quantity: 1 }] }),
+    ).toThrow(ValidationError);
+    expect(catalog.find('GIFT')).toBeUndefined();
+  });
+
+  it('rejects a kit as a component', () => {
+    const catalog = new Catalog([mug, sticker, gift]);
+    expect(() =>
+      catalog.add({ ...gift, sku: 'BIG', components: [{ sku: 'GIFT', quantity: 2 }] }),
+    ).toThrow(ValidationError);
+  });
+
+  it('rejects the same SKU listed twice', () => {
+    const catalog = new Catalog([mug, sticker]);
+    expect(() =>
+      catalog.add({
+        ...gift,
+        components: [
+          { sku: 'MUG', quantity: 1 },
+          { sku: 'MUG', quantity: 1 },
+        ],
+      }),
+    ).toThrow(ValidationError);
+  });
+
+  it('rejects a quantity that is not a positive whole number', () => {
+    const catalog = new Catalog([mug, sticker]);
+    for (const quantity of [0, -1, 1.5, Number.NaN, '2' as unknown as number]) {
+      expect(() => catalog.add({ ...gift, components: [{ sku: 'MUG', quantity }] })).toThrow(
+        ValidationError,
+      );
+    }
+    expect(catalog.find('GIFT')).toBeUndefined();
+  });
+
+  it('rejects a kit without components', () => {
+    const catalog = new Catalog([mug]);
+    expect(() => catalog.add({ ...gift, components: [] })).toThrow(ValidationError);
   });
 });
