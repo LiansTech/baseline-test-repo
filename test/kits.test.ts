@@ -100,6 +100,21 @@ describe('ordering kits', () => {
     expect(reserved(inventory)).toEqual({ MUG: 0, STK: 0, TEE: 0 });
   });
 
+  it('refuses a kit whose component is no longer sold, reserving nothing', () => {
+    const { orders, inventory, catalog } = services();
+    catalog.deactivate('MUG');
+    expect(() =>
+      orders.create({
+        lines: [
+          { sku: 'STK', quantity: 1 },
+          { sku: 'GIFT', quantity: 1 },
+        ],
+      }),
+    ).toThrow(new ValidationError('product GIFT contains MUG, which is no longer sold'));
+    expect(reserved(inventory)).toEqual({ MUG: 0, STK: 0, TEE: 0 });
+    expect(orders.list()).toHaveLength(0);
+  });
+
   it("releases a kit's components when another line can't be reserved", () => {
     const { orders, inventory } = services();
     expect(() =>

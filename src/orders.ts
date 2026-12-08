@@ -61,6 +61,12 @@ export class OrderService {
     const lines = [...quantities].map(([sku, quantity]): OrderLine => {
       const product = this.#deps.catalog.get(sku);
       if (!product.active) throw new ValidationError(`product ${sku} is no longer sold`);
+      // A kit can't sell stock of a product that is no longer sold on its own.
+      for (const part of product.components ?? []) {
+        if (!this.#deps.catalog.get(part.sku).active) {
+          throw new ValidationError(`product ${sku} contains ${part.sku}, which is no longer sold`);
+        }
+      }
       return {
         sku,
         name: product.name,

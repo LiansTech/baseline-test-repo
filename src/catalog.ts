@@ -9,7 +9,8 @@ export interface Product {
   active: boolean;
   /**
    * Set on a kit: the products one kit is made of. A kit holds no stock of its
-   * own; ordering one reserves its components.
+   * own; ordering one reserves its components. A kit can only be ordered while
+   * it and every one of its components are active.
    */
   components?: Component[];
 }
