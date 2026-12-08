@@ -16,26 +16,32 @@ describe('kit availability', () => {
   it('is the number of whole kits the components make up', () => {
     const { catalog, inventory } = services();
     const gift = catalog.get('GIFT');
-    expect(available(gift, inventory)).toBe(3);
+    expect(available(gift, inventory, catalog)).toBe(3);
 
     inventory.reserve('STK', 2);
-    expect(available(gift, inventory)).toBe(2);
+    expect(available(gift, inventory, catalog)).toBe(2);
     inventory.reserve('MUG', 4);
-    expect(available(gift, inventory)).toBe(1);
+    expect(available(gift, inventory, catalog)).toBe(1);
     inventory.reserve('MUG', 1);
-    expect(available(gift, inventory)).toBe(0);
+    expect(available(gift, inventory, catalog)).toBe(0);
   });
 
   it('is zero when a component was never stocked', () => {
     const seed = structuredClone(KIT_SEED);
     seed.stock = seed.stock.filter((s) => s.sku !== 'STK');
     const { catalog, inventory } = createApp({ seed });
-    expect(available(catalog.get('GIFT'), inventory)).toBe(0);
+    expect(available(catalog.get('GIFT'), inventory, catalog)).toBe(0);
+  });
+
+  it('is zero once a component is no longer sold', () => {
+    const { catalog, inventory } = services();
+    catalog.deactivate('MUG');
+    expect(available(catalog.get('GIFT'), inventory, catalog)).toBe(0);
   });
 
   it('leaves plain products at their own stock', () => {
     const { catalog, inventory } = services();
-    expect(available(catalog.get('STK'), inventory)).toBe(7);
+    expect(available(catalog.get('STK'), inventory, catalog)).toBe(7);
   });
 
   it('refuses seed stock for a kit', () => {
@@ -138,11 +144,11 @@ describe('ordering kits', () => {
       ],
     });
     expect(reserved(inventory)).toEqual({ MUG: 4, STK: 6, TEE: 0 });
-    expect(available(catalog.get('GIFT'), inventory)).toBe(0);
+    expect(available(catalog.get('GIFT'), inventory, catalog)).toBe(0);
 
     orders.cancel(id);
     expect(reserved(inventory)).toEqual({ MUG: 0, STK: 0, TEE: 0 });
-    expect(available(catalog.get('GIFT'), inventory)).toBe(3);
+    expect(available(catalog.get('GIFT'), inventory, catalog)).toBe(3);
   });
 
   it("keeps the order's own copy of the components", () => {

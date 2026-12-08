@@ -1,4 +1,4 @@
-import type { Component } from './catalog.ts';
+import type { Catalog, Component } from './catalog.ts';
 import type { Inventory } from './inventory.ts';
 
 /** A product, or an order line, that may be a kit. */
@@ -16,9 +16,14 @@ export function stockDrawn(item: Stocked, quantity: number): Component[] {
   return item.components.map((c) => ({ sku: c.sku, quantity: c.quantity * quantity }));
 }
 
-/** How many units of `item` can still be ordered: for a kit, the whole kits its components make up. */
-export function available(item: Stocked, inventory: Inventory): number {
+/**
+ * How many units of `item` can still be ordered: for a kit, the whole kits its
+ * components make up — none once any component is no longer sold, since an
+ * order for the kit would be refused.
+ */
+export function available(item: Stocked, inventory: Inventory, catalog: Catalog): number {
   if (!item.components) return inventory.available(item.sku);
+  if (item.components.some((c) => !catalog.find(c.sku)?.active)) return 0;
   const kits = item.components.map((c) => Math.floor(inventory.available(c.sku) / c.quantity));
   return Math.max(0, Math.min(...kits));
 }

@@ -39,7 +39,7 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
   const productView = (product: Product) => ({
     ...product,
     price: formatCents(product.priceCents),
-    available: available(product, inventory),
+    available: available(product, inventory, catalog),
   });
   const orderView = (order: Order) => ({ ...order, total: formatCents(order.totalCents) });
 

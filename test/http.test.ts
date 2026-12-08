@@ -108,4 +108,17 @@ describe('HTTP API', () => {
     expect((await request('GET', '/products/GIFT')).body).toMatchObject({ available: 3 });
     expect((await request('GET', '/products/STK')).body).toMatchObject({ available: 7 });
   });
+
+  it('reports a kit as unavailable once a component is no longer sold', async () => {
+    const { app, request } = await start({ seed: structuredClone(KIT_SEED) });
+    app.catalog.deactivate('MUG');
+    expect((await request('GET', '/products/GIFT')).body).toMatchObject({ available: 0 });
+    const products = (await request('GET', '/products')).body as unknown as Array<{
+      sku: string;
+      available: number;
+    }>;
+    expect(products.find((p) => p.sku === 'GIFT')).toMatchObject({ available: 0 });
+    const refused = await request('POST', '/orders', { lines: [{ sku: 'GIFT', quantity: 1 }] });
+    expect(refused.status).toBe(400);
+  });
 });
