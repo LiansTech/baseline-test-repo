@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { startApp } from './helpers.ts';
+import { KIT_SEED, startApp } from './helpers.ts';
 
 let running: Awaited<ReturnType<typeof startApp>> | undefined;
 
-async function start() {
-  running = await startApp();
+async function start(options: Parameters<typeof startApp>[0] = {}) {
+  running = await startApp(options);
   return running;
 }
 
@@ -64,5 +64,48 @@ describe('HTTP API', () => {
     const res = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST', body: '{nope' });
     expect(res.status).toBe(400);
     expect(await request('GET', '/health')).toMatchObject({ status: 200 });
+  });
+
+  it('sells kits: availability, ordering, a refused order and cancel', async () => {
+    const { request } = await start({ seed: structuredClone(KIT_SEED) });
+    const products = (await request('GET', '/products')).body as unknown as Array<{
+      sku: string;
+      available: number;
+    }>;
+    expect(products.map((p) => [p.sku, p.available])).toEqual([
+      ['GIFT', 3],
+      ['MUG', 5],
+      ['STK', 7],
+      ['TEE', 1],
+    ]);
+    expect((await request('GET', '/products/GIFT')).body).toMatchObject({
+      sku: 'GIFT',
+      price: '$19.99',
+      available: 3,
+      components: [
+        { sku: 'MUG', quantity: 1 },
+        { sku: 'STK', quantity: 2 },
+      ],
+    });
+
+    const created = await request('POST', '/orders', { lines: [{ sku: 'GIFT', quantity: 2 }] });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ subtotalCents: 3998, lines: [{ unitCents: 1999 }] });
+    expect((await request('GET', '/products/GIFT')).body).toMatchObject({ available: 1 });
+    expect((await request('GET', '/products/STK')).body).toMatchObject({ available: 3 });
+
+    const refused = await request('POST', '/orders', {
+      lines: [
+        { sku: 'MUG', quantity: 1 },
+        { sku: 'GIFT', quantity: 2 },
+      ],
+    });
+    expect(refused.status).toBe(409);
+    expect((await request('GET', '/products/MUG')).body).toMatchObject({ available: 3 });
+    expect((await request('GET', '/products/GIFT')).body).toMatchObject({ available: 1 });
+
+    expect((await request('POST', `/orders/${String(created.body.id)}/cancel`)).status).toBe(200);
+    expect((await request('GET', '/products/GIFT')).body).toMatchObject({ available: 3 });
+    expect((await request('GET', '/products/STK')).body).toMatchObject({ available: 7 });
   });
 });

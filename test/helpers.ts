@@ -16,6 +16,30 @@ export const TEST_SEED: Seed = {
   ],
 };
 
+/** A gift set of one mug and two sticker packs; stock for exactly three of them. */
+export const KIT_SEED: Seed = {
+  products: [
+    { sku: 'MUG', name: 'Mug', priceCents: 1450, active: true },
+    { sku: 'STK', name: 'Sticker pack', priceCents: 399, active: true },
+    { sku: 'TEE', name: 'T-shirt', priceCents: 2500, active: true },
+    {
+      sku: 'GIFT',
+      name: 'Gift set',
+      priceCents: 1999,
+      active: true,
+      components: [
+        { sku: 'MUG', quantity: 1 },
+        { sku: 'STK', quantity: 2 },
+      ],
+    },
+  ],
+  stock: [
+    { sku: 'MUG', onHand: 5 },
+    { sku: 'STK', onHand: 7 },
+    { sku: 'TEE', onHand: 1 },
+  ],
+};
+
 /** The app on a free port, with a JSON client for it. */
 export async function startApp(options: AppOptions = {}) {
   const app = createApp({ seed: structuredClone(TEST_SEED), ...options });

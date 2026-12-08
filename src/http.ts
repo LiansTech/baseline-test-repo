@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Services } from './app.ts';
 import type { Product } from './catalog.ts';
 import { DomainError, NotFoundError, ValidationError } from './errors.ts';
+import { available } from './kits.ts';
 import { formatCents } from './money.ts';
 import type { NewOrder, Order } from './orders.ts';
 
@@ -38,7 +39,7 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
   const productView = (product: Product) => ({
     ...product,
     price: formatCents(product.priceCents),
-    available: inventory.available(product.sku),
+    available: available(product, inventory),
   });
   const orderView = (order: Order) => ({ ...order, total: formatCents(order.totalCents) });
 
