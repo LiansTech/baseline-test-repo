@@ -44,14 +44,23 @@ function routes({ catalog, inventory, orders }: Services): Route[] {
 
   return [
     route('GET', '/health', () => ({ body: { ok: true } })),
-    route('GET', '/products', () => ({ body: catalog.list().map(productView) })),
-    route('GET', '/products/:sku', ({ param }) => ({
-      body: productView(catalog.get(param('sku'))),
-    })),
+    // Availability is read after expiring due orders, so it matches the stock
+    // POST /orders would see at the same moment.
+    route('GET', '/products', () => {
+      orders.expireDue();
+      return { body: catalog.list().map(productView) };
+    }),
+    route('GET', '/products/:sku', ({ param }) => {
+      const product = catalog.get(param('sku'));
+      orders.expireDue();
+      return { body: productView(product) };
+    }),
     route('POST', '/orders', ({ body }) => ({
       status: 201,
       body: orderView(orders.create(body as NewOrder)),
     })),
+    // For a scheduler: expires every pending order that is due.
+    route('POST', '/orders/expire', () => ({ body: { expired: orders.expireDue() } })),
     route('GET', '/orders/:id', ({ param }) => ({ body: orderView(orders.get(param('id'))) })),
     route('POST', '/orders/:id/pay', ({ param }) => ({
       body: orderView(orders.pay(param('id'))),
