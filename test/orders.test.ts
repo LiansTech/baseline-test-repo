@@ -93,6 +93,41 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(3);
   });
 
+  it('cancels a paid order and gives its stock back', () => {
+    const { orders, inventory } = services();
+    const { id } = orders.create({ lines: [{ sku: 'A', quantity: 4 }] });
+    orders.pay(id);
+    expect(orders.cancel(id).status).toBe('cancelled');
+    expect(inventory.available('A')).toBe(10);
+  });
+
+  it('refuses to cancel an order twice and changes nothing', () => {
+    const { orders, inventory } = services();
+    const first = orders.create({
+      lines: [
+        { sku: 'A', quantity: 2 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    const other = orders.create({ lines: [{ sku: 'B', quantity: 2 }] });
+    orders.cancel(first.id);
+    const before = { order: orders.get(first.id), levels: inventory.levels() };
+
+    expect(() => orders.cancel(first.id)).toThrow(ConflictError);
+
+    expect(orders.get(first.id)).toEqual(before.order);
+    expect(inventory.levels()).toEqual(before.levels);
+    expect(inventory.level('B').reserved).toBe(2);
+    expect(orders.get(other.id).status).toBe('pending');
+  });
+
+  it('reports an unknown order id as not found', () => {
+    const { orders } = services();
+    expect(() => orders.get('ord_404')).toThrow(NotFoundError);
+    expect(() => orders.pay('ord_404')).toThrow(NotFoundError);
+    expect(() => orders.cancel('ord_404')).toThrow(NotFoundError);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });

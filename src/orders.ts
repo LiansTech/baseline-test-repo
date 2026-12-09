@@ -1,5 +1,5 @@
 import type { Catalog } from './catalog.ts';
-import { ConflictError, ValidationError } from './errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from './errors.ts';
 import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
@@ -108,16 +108,28 @@ export class OrderService {
     return this.#update(order, { status: 'paid' });
   }
 
-  /** Cancels the order and gives its reserved stock back. */
+  /** Cancels a pending or paid order and gives its reserved stock back: every line or none. */
   cancel(id: string): Order {
     const order = this.#stored(id);
-    for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
+    if (order.status === 'cancelled') {
+      throw new ConflictError(`order ${id} is already cancelled`);
+    }
+    const released: OrderLine[] = [];
+    try {
+      for (const line of order.lines) {
+        this.#deps.inventory.release(line.sku, line.quantity);
+        released.push(line);
+      }
+    } catch (err) {
+      for (const line of released) this.#deps.inventory.reserve(line.sku, line.quantity);
+      throw err;
+    }
     return this.#update(order, { status: 'cancelled' });
   }
 
   #stored(id: string): Order {
     const order = this.#orders.get(id);
-    if (!order) throw new Error(`order ${id} not found`);
+    if (!order) throw new NotFoundError(`order ${id} not found`);
     return order;
   }
 

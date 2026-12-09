@@ -36,6 +36,13 @@ describe('HTTP API', () => {
     expect((await request('GET', '/products/nope')).status).toBe(404);
   });
 
+  it('answers 404 for an unknown order', async () => {
+    const { request } = await start();
+    expect((await request('GET', '/orders/ord_404')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_404/pay')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_404/cancel')).status).toBe(404);
+  });
+
   it('places, reads, pays and cancels an order', async () => {
     const { request } = await start();
     const created = await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
@@ -47,6 +54,7 @@ describe('HTTP API', () => {
     expect((await request('POST', '/orders/ord_1/cancel')).body).toMatchObject({
       status: 'cancelled',
     });
+    expect((await request('POST', '/orders/ord_1/cancel')).status).toBe(409);
   });
 
   it('maps errors to status codes', async () => {
