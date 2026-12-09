@@ -33,8 +33,16 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `GET /products/:sku`      | One product                                |
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
+| `PATCH /orders/:id`       | Replaces a pending order's lines: `{ "lines": [...] }` as on `POST /orders` |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
 | `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
+
+Changing an order keeps the price of every SKU already on it and prices new
+SKUs from today's catalog. Stock moves by the difference: more units reserve
+more, fewer or removed units are released. A product no longer sold can stay
+on an order at a smaller quantity and be raised again up to the most units the
+order has held of it, but no higher, and it can't be added.
+A change that can't be made in full changes nothing.
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.
