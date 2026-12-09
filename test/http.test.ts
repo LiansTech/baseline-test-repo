@@ -59,6 +59,20 @@ describe('HTTP API', () => {
     expect((await request('DELETE', '/health')).status).toBe(405);
   });
 
+  it('answers 404 for an unknown order', async () => {
+    const { request } = await start();
+    for (const [m, path] of [
+      ['GET', '/orders/nope'],
+      ['POST', '/orders/nope/pay'],
+      ['POST', '/orders/nope/cancel'],
+    ] as const) {
+      expect(await request(m, path)).toEqual({
+        status: 404,
+        body: { error: 'order nope not found' },
+      });
+    }
+  });
+
   it('rejects a body that is not JSON', async () => {
     const { port, request } = await start();
     const res = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST', body: '{nope' });
