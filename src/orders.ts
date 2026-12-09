@@ -1,5 +1,5 @@
 import type { Catalog } from './catalog.ts';
-import { ConflictError, ValidationError } from './errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from './errors.ts';
 import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
@@ -46,26 +46,9 @@ export class OrderService {
 
   /** Places an order and reserves its stock: every line or none. */
   create(input: NewOrder): Order {
-    if (input.lines.length === 0) throw new ValidationError('an order needs at least one line');
-    // The same SKU twice is one line with the quantities added up.
-    const quantities = new Map<string, number>();
-    for (const { sku, quantity } of input.lines) {
-      if (!Number.isInteger(quantity) || quantity <= 0) {
-        throw new ValidationError(`quantity for ${sku} must be a positive whole number`);
-      }
-      quantities.set(sku, (quantities.get(sku) ?? 0) + quantity);
-    }
-    const lines = [...quantities].map(([sku, quantity]): OrderLine => {
-      const product = this.#deps.catalog.get(sku);
-      if (!product.active) throw new ValidationError(`product ${sku} is no longer sold`);
-      return {
-        sku,
-        name: product.name,
-        quantity,
-        unitCents: product.priceCents,
-        lineCents: product.priceCents * quantity,
-      };
-    });
+    const lines = [...this.#quantities(input)].map(([sku, quantity]) =>
+      this.#priced(sku, quantity),
+    );
 
     const reserved: OrderLine[] = [];
     try {
@@ -115,9 +98,94 @@ export class OrderService {
     return this.#update(order, { status: 'cancelled' });
   }
 
+  /**
+   * Replaces a pending order's lines and moves its stock by the difference:
+   * every change or none. A SKU already on the order keeps the name and price
+   * it was ordered at; a new SKU is priced from today's catalog.
+   */
+  changeLines(id: string, input: NewOrder): Order {
+    const order = this.#stored(id);
+    if (order.status !== 'pending') {
+      throw new ConflictError(
+        `order ${id} is ${order.status}; only a pending order can be changed`,
+      );
+    }
+    const quantities = this.#quantities(input);
+    const kept = new Map(order.lines.map((line) => [line.sku, line]));
+
+    const lines = [...quantities].map(([sku, quantity]): OrderLine => {
+      const before = kept.get(sku);
+      if (!before) return this.#priced(sku, quantity);
+      // A product no longer sold may stay on the order, but not grow.
+      if (quantity > before.quantity && !this.#deps.catalog.find(sku)?.active) {
+        throw new ValidationError(
+          `product ${sku} is no longer sold; its quantity can stay at ${before.quantity} or go down`,
+        );
+      }
+      return { ...before, quantity, lineCents: before.unitCents * quantity };
+    });
+
+    // How many more units each SKU needs; negative gives units back.
+    const deltas = new Map<string, number>();
+    for (const line of order.lines) deltas.set(line.sku, -line.quantity);
+    for (const [sku, quantity] of quantities) deltas.set(sku, (deltas.get(sku) ?? 0) + quantity);
+
+    // Check every SKU before touching any, so a refusal leaves stock as it was.
+    const short = [...deltas].filter(
+      ([sku, delta]) => delta > 0 && this.#deps.inventory.available(sku) < delta,
+    );
+    if (short.length > 0) {
+      throw new ConflictError(`not enough stock for ${short.map(([sku]) => sku).join(', ')}`);
+    }
+    for (const [sku, delta] of deltas) {
+      if (delta > 0) this.#deps.inventory.reserve(sku, delta);
+      else if (delta < 0) this.#deps.inventory.release(sku, -delta);
+    }
+
+    return this.#update(order, { lines, ...totals(lines, this.#deps.taxRateBasisPoints) });
+  }
+
+  /**
+   * The quantity per SKU that `input` asks for, in the order the SKUs first
+   * appear. The same SKU twice is one line with the quantities added up.
+   */
+  #quantities(input: NewOrder): Map<string, number> {
+    // The HTTP body arrives unchecked, so don't trust the type.
+    const lines: unknown = (input as { lines?: unknown } | null | undefined)?.lines;
+    if (!Array.isArray(lines))
+      throw new ValidationError('lines must be a list of { sku, quantity }');
+    if (lines.length === 0) throw new ValidationError('an order needs at least one line');
+    const quantities = new Map<string, number>();
+    for (const line of lines as unknown[]) {
+      if (typeof line !== 'object' || line === null) {
+        throw new ValidationError('each line must be an object with a sku and a quantity');
+      }
+      const { sku, quantity } = line as Record<string, unknown>;
+      if (typeof sku !== 'string') throw new ValidationError('each line needs a sku');
+      if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity <= 0) {
+        throw new ValidationError(`quantity for ${sku} must be a positive whole number`);
+      }
+      quantities.set(sku, (quantities.get(sku) ?? 0) + quantity);
+    }
+    return quantities;
+  }
+
+  /** A line for `sku` at today's catalog name and price; the product must be on sale. */
+  #priced(sku: string, quantity: number): OrderLine {
+    const product = this.#deps.catalog.get(sku);
+    if (!product.active) throw new ValidationError(`product ${sku} is no longer sold`);
+    return {
+      sku,
+      name: product.name,
+      quantity,
+      unitCents: product.priceCents,
+      lineCents: product.priceCents * quantity,
+    };
+  }
+
   #stored(id: string): Order {
     const order = this.#orders.get(id);
-    if (!order) throw new Error(`order ${id} not found`);
+    if (!order) throw new NotFoundError(`order ${id} not found`);
     return order;
   }
 

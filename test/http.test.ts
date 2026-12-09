@@ -59,6 +59,68 @@ describe('HTTP API', () => {
     expect((await request('DELETE', '/health')).status).toBe(405);
   });
 
+  it('changes the lines of a pending order', async () => {
+    const { app, request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    app.catalog.setPrice('A', 1200);
+    const changed = await request('PATCH', '/orders/ord_1', {
+      lines: [
+        { sku: 'A', quantity: 2 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({
+      id: 'ord_1',
+      status: 'pending',
+      lines: [
+        { sku: 'A', quantity: 2, unitCents: 1000, lineCents: 2000 },
+        { sku: 'B', quantity: 1, unitCents: 250, lineCents: 250 },
+      ],
+      subtotalCents: 2250,
+      totalCents: 2432,
+      total: '$24.32',
+    });
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(changed.body);
+    expect((await request('GET', '/products/A')).body).toMatchObject({ available: 8 });
+    expect((await request('GET', '/products/B')).body).toMatchObject({ available: 2 });
+  });
+
+  it('maps refused changes to status codes and leaves the order alone', async () => {
+    const { request } = await start();
+    await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 1 }] });
+    const before = (await request('GET', '/orders/ord_1')).body;
+    const patch = (path: string, body?: unknown) =>
+      request('PATCH', path, body).then((res) => res.status);
+
+    expect(await patch('/orders/ord_9', { lines: [{ sku: 'A', quantity: 1 }] })).toBe(404);
+    expect(await patch('/orders/ord_1', { lines: [] })).toBe(400);
+    expect(await patch('/orders/ord_1', { lines: [{ sku: 'A', quantity: 0 }] })).toBe(400);
+    expect(await patch('/orders/ord_1')).toBe(400);
+    expect(await patch('/orders/ord_1', { lines: [{ sku: 'nope', quantity: 1 }] })).toBe(404);
+    expect(await patch('/orders/ord_1', { lines: [{ sku: 'OLD', quantity: 1 }] })).toBe(400);
+    expect(
+      await patch('/orders/ord_1', {
+        lines: [
+          { sku: 'A', quantity: 2 },
+          { sku: 'C', quantity: 1 },
+        ],
+      }),
+    ).toBe(409);
+    expect((await request('GET', '/orders/ord_1')).body).toEqual(before);
+    expect((await request('GET', '/products/A')).body).toMatchObject({ available: 9 });
+
+    await request('POST', '/orders/ord_1/pay');
+    expect(await patch('/orders/ord_1', { lines: [{ sku: 'A', quantity: 2 }] })).toBe(409);
+  });
+
+  it('404s an unknown order on every order route', async () => {
+    const { request } = await start();
+    expect((await request('GET', '/orders/ord_9')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_9/pay')).status).toBe(404);
+    expect((await request('POST', '/orders/ord_9/cancel')).status).toBe(404);
+  });
+
   it('rejects a body that is not JSON', async () => {
     const { port, request } = await start();
     const res = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST', body: '{nope' });
