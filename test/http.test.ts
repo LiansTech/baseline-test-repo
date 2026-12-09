@@ -59,6 +59,56 @@ describe('HTTP API', () => {
     expect((await request('DELETE', '/health')).status).toBe(405);
   });
 
+  it('answers 400 with every problem in a malformed order body', async () => {
+    const { port, request } = await start();
+    const empty = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST' });
+    expect(empty.status).toBe(400);
+    expect(await empty.json()).toEqual({
+      error: 'invalid order',
+      details: [{ path: 'body', message: 'must be a JSON object' }],
+    });
+
+    expect(await request('POST', '/orders', ['A'])).toEqual({
+      status: 400,
+      body: { error: 'invalid order', details: [{ path: 'body', message: 'must be a JSON object' }] },
+    });
+    expect(await request('POST', '/orders', { lines: 5 })).toEqual({
+      status: 400,
+      body: {
+        error: 'invalid order',
+        details: [{ path: 'lines', message: 'must be a list of order lines' }],
+      },
+    });
+    expect(
+      await request('POST', '/orders', {
+        lines: [
+          { sku: 'A', quantity: 1.5 },
+          { sku: 5, quantity: 1 },
+        ],
+      }),
+    ).toEqual({
+      status: 400,
+      body: {
+        error: 'invalid order',
+        details: [
+          { path: 'lines[0].quantity', message: 'must be a positive whole number' },
+          { path: 'lines[1].sku', message: 'must be a non-empty string' },
+        ],
+      },
+    });
+  });
+
+  it('still answers 404 for an unknown SKU and 409 for too little stock', async () => {
+    const { request } = await start();
+    expect(await request('POST', '/orders', { lines: [{ sku: 'nope', quantity: 1 }] })).toEqual({
+      status: 404,
+      body: { error: 'product nope not found' },
+    });
+    const short = await request('POST', '/orders', { lines: [{ sku: 'B', quantity: 4 }] });
+    expect(short.status).toBe(409);
+    expect(short.body).not.toHaveProperty('details');
+  });
+
   it('rejects a body that is not JSON', async () => {
     const { port, request } = await start();
     const res = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST', body: '{nope' });
