@@ -13,11 +13,11 @@ export function assertPrice(value: unknown, label = 'price'): Cents {
 
 /** `1234` becomes `$12.34`. */
 export function formatCents(cents: Cents): string {
-  const dollars = Math.trunc(cents / 100);
-  const rest = Math.abs(cents % 100)
-    .toString()
-    .padStart(2, '0');
-  return `$${dollars}.${rest}`;
+  const sign = cents < 0 ? '-' : '';
+  const abs = Math.abs(cents);
+  const dollars = Math.trunc(abs / 100);
+  const rest = (abs % 100).toString().padStart(2, '0');
+  return `${sign}$${dollars}.${rest}`;
 }
 
 /** `rateBasisPoints` of `cents`, rounded to the nearest cent (810 bp is 8.1%). */
