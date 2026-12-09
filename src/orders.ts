@@ -1,5 +1,6 @@
 import type { Catalog } from './catalog.ts';
-import { ConflictError, ValidationError } from './errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from './errors.ts';
+import { parseNewOrder } from './order-input.ts';
 import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
@@ -46,13 +47,11 @@ export class OrderService {
 
   /** Places an order and reserves its stock: every line or none. */
   create(input: NewOrder): Order {
-    if (input.lines.length === 0) throw new ValidationError('an order needs at least one line');
+    // Same shape check, and same {path, message} details, as the HTTP edge.
+    const { lines: requested } = parseNewOrder(input);
     // The same SKU twice is one line with the quantities added up.
     const quantities = new Map<string, number>();
-    for (const { sku, quantity } of input.lines) {
-      if (!Number.isInteger(quantity) || quantity <= 0) {
-        throw new ValidationError(`quantity for ${sku} must be a positive whole number`);
-      }
+    for (const { sku, quantity } of requested) {
       quantities.set(sku, (quantities.get(sku) ?? 0) + quantity);
     }
     const lines = [...quantities].map(([sku, quantity]): OrderLine => {
@@ -117,7 +116,7 @@ export class OrderService {
 
   #stored(id: string): Order {
     const order = this.#orders.get(id);
-    if (!order) throw new Error(`order ${id} not found`);
+    if (!order) throw new NotFoundError(`order ${id} not found`);
     return order;
   }
 

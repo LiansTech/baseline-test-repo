@@ -111,7 +111,9 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   try {
     return JSON.parse(text);
   } catch {
-    throw new ValidationError('body is not valid JSON');
+    throw new ValidationError('body is not valid JSON', [
+      { path: 'body', message: 'must be valid JSON' },
+    ]);
   }
 }
 

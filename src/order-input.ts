@@ -20,14 +20,12 @@ export function parseNewOrder(body: unknown): NewOrder {
   } else {
     body.lines.forEach((line: unknown, i) => {
       const at = `lines[${i}]`;
-      if (!isObject(line)) {
-        details.push({ path: at, message: 'must be an object with sku and quantity' });
-        return;
-      }
-      if (typeof line.sku !== 'string' || line.sku.length === 0) {
+      // A line that is not an object has neither field: report both.
+      const { sku, quantity } = isObject(line) ? line : {};
+      // Blank after trimming can never be a catalog SKU (see Catalog.add).
+      if (typeof sku !== 'string' || sku.trim().length === 0) {
         details.push({ path: `${at}.sku`, message: 'must be a non-empty string' });
       }
-      const { quantity } = line;
       if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity <= 0) {
         details.push({ path: `${at}.quantity`, message: 'must be a positive whole number' });
       }

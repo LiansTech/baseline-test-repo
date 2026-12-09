@@ -56,6 +56,10 @@ describe('HTTP API', () => {
     );
     expect((await request('POST', '/orders', { lines: [] })).status).toBe(400);
     expect((await request('GET', '/nowhere')).status).toBe(404);
+    expect(await request('GET', '/orders/ord_99')).toEqual({
+      status: 404,
+      body: { error: 'order ord_99 not found' },
+    });
     expect((await request('DELETE', '/health')).status).toBe(405);
   });
 
@@ -113,6 +117,10 @@ describe('HTTP API', () => {
     const { port, request } = await start();
     const res = await fetch(`http://127.0.0.1:${port}/orders`, { method: 'POST', body: '{nope' });
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: 'body is not valid JSON',
+      details: [{ path: 'body', message: 'must be valid JSON' }],
+    });
     expect(await request('GET', '/health')).toMatchObject({ status: 200 });
   });
 });

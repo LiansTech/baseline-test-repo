@@ -33,7 +33,7 @@ describe('parseNewOrder', () => {
     },
   );
 
-  it.each([5, '', undefined, null, ['A']])('reports a sku of %j', (sku) => {
+  it.each([5, '', '   ', undefined, null, ['A']])('reports a sku of %j', (sku) => {
     expect(problems({ lines: [{ sku, quantity: 1 }] })).toEqual(['lines[0].sku']);
   });
 
@@ -42,7 +42,12 @@ describe('parseNewOrder', () => {
   });
 
   it('reports a line that is not an object', () => {
-    expect(problems({ lines: ['A', null] })).toEqual(['lines[0]', 'lines[1]']);
+    expect(problems({ lines: ['A', null] })).toEqual([
+      'lines[0].sku',
+      'lines[0].quantity',
+      'lines[1].sku',
+      'lines[1].quantity',
+    ]);
   });
 
   it('reports every bad line, not only the first', () => {
