@@ -121,6 +121,13 @@ describe('OrderService lifecycle', () => {
     expect(orders.get(other.id).status).toBe('pending');
   });
 
+  it('reports an unknown order id as not found', () => {
+    const { orders } = services();
+    expect(() => orders.get('ord_404')).toThrow(NotFoundError);
+    expect(() => orders.pay('ord_404')).toThrow(NotFoundError);
+    expect(() => orders.cancel('ord_404')).toThrow(NotFoundError);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });

@@ -1,5 +1,5 @@
 import type { Catalog } from './catalog.ts';
-import { ConflictError, ValidationError } from './errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from './errors.ts';
 import type { Inventory } from './inventory.ts';
 import type { Cents } from './money.ts';
 import { totals, type Totals } from './pricing.ts';
@@ -129,7 +129,7 @@ export class OrderService {
 
   #stored(id: string): Order {
     const order = this.#orders.get(id);
-    if (!order) throw new Error(`order ${id} not found`);
+    if (!order) throw new NotFoundError(`order ${id} not found`);
     return order;
   }
 
