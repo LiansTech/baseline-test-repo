@@ -37,6 +37,8 @@ export interface OrderServiceDeps {
 /** Places orders and moves them through their lifecycle. Callers get copies. */
 export class OrderService {
   #orders = new Map<string, Order>();
+  /** Per order, the most units of each SKU it has held; see changeLines. */
+  #peaks = new Map<string, Map<string, number>>();
   #nextId = 1;
   #deps: Required<OrderServiceDeps>;
 
@@ -112,14 +114,17 @@ export class OrderService {
     }
     const quantities = this.#quantities(input);
     const kept = new Map(order.lines.map((line) => [line.sku, line]));
+    const peaks = this.#peaks.get(id) ?? new Map<string, number>();
+    const peak = (sku: string) => Math.max(peaks.get(sku) ?? 0, kept.get(sku)?.quantity ?? 0);
 
     const lines = [...quantities].map(([sku, quantity]): OrderLine => {
       const before = kept.get(sku);
       if (!before) return this.#priced(sku, quantity);
-      // A product no longer sold may stay on the order, but not grow.
-      if (quantity > before.quantity && !this.#deps.catalog.find(sku)?.active) {
+      // A product no longer sold may stay on the order, but never above the
+      // most units the order has held of it, so a cut can still be undone.
+      if (quantity > peak(sku) && !this.#deps.catalog.find(sku)?.active) {
         throw new ValidationError(
-          `product ${sku} is no longer sold; its quantity can stay at ${before.quantity} or go down`,
+          `product ${sku} is no longer sold; its quantity can't go above ${peak(sku)}`,
         );
       }
       return { ...before, quantity, lineCents: before.unitCents * quantity };
@@ -142,6 +147,11 @@ export class OrderService {
       else if (delta < 0) this.#deps.inventory.release(sku, -delta);
     }
 
+    // A SKU taken off the order loses its peak: adding it back is a new line.
+    this.#peaks.set(
+      id,
+      new Map(lines.map((line) => [line.sku, Math.max(peak(line.sku), line.quantity)])),
+    );
     return this.#update(order, { lines, ...totals(lines, this.#deps.taxRateBasisPoints) });
   }
 

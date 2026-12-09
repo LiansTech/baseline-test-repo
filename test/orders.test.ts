@@ -230,7 +230,7 @@ describe('OrderService.changeLines', () => {
     expect(inventory.available('A')).toBe(5);
   });
 
-  it('lets a product no longer sold stay at the same or a smaller quantity', () => {
+  it('lets a product no longer sold go down and back up to its most, but no higher', () => {
     const { orders, catalog, inventory } = clocked();
     const { id } = orders.create({ lines: [{ sku: 'A', quantity: 3 }] });
     catalog.deactivate('A');
@@ -249,6 +249,14 @@ describe('OrderService.changeLines', () => {
     ]);
     expect(inventory.available('A')).toBe(9);
     expect(inventory.available('B')).toBe(3);
+
+    const back = orders.changeLines(id, { lines: [{ sku: 'A', quantity: 3 }] });
+    expect(back.lines[0]).toMatchObject({ sku: 'A', quantity: 3, lineCents: 3000 });
+    expect(inventory.available('A')).toBe(7);
+    expect(() => orders.changeLines(id, { lines: [{ sku: 'A', quantity: 4 }] })).toThrow(
+      ValidationError,
+    );
+    expect(inventory.available('A')).toBe(7);
   });
 
   describe('refusals change nothing', () => {

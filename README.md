@@ -40,7 +40,8 @@ Node 23.6 or later runs the TypeScript sources directly.
 Changing an order keeps the price of every SKU already on it and prices new
 SKUs from today's catalog. Stock moves by the difference: more units reserve
 more, fewer or removed units are released. A product no longer sold can stay
-on an order at the same or a smaller quantity, but can't be raised or added.
+on an order at a smaller quantity and be raised again up to the most units the
+order has held of it, but no higher, and it can't be added.
 A change that can't be made in full changes nothing.
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
