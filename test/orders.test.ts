@@ -259,6 +259,40 @@ describe('OrderService.changeLines', () => {
     expect(inventory.available('A')).toBe(7);
   });
 
+  it('remembers the most of a SKU across taking it off and adding it back', () => {
+    const { orders, catalog } = clocked();
+    const { id } = orders.create({
+      lines: [
+        { sku: 'A', quantity: 3 },
+        { sku: 'B', quantity: 1 },
+      ],
+    });
+    orders.changeLines(id, { lines: [{ sku: 'B', quantity: 1 }] });
+    orders.changeLines(id, {
+      lines: [
+        { sku: 'B', quantity: 1 },
+        { sku: 'A', quantity: 1 },
+      ],
+    });
+    catalog.deactivate('A');
+
+    const back = orders.changeLines(id, {
+      lines: [
+        { sku: 'B', quantity: 1 },
+        { sku: 'A', quantity: 3 },
+      ],
+    });
+    expect(back.lines[1]).toMatchObject({ sku: 'A', quantity: 3 });
+    expect(() =>
+      orders.changeLines(id, {
+        lines: [
+          { sku: 'B', quantity: 1 },
+          { sku: 'A', quantity: 4 },
+        ],
+      }),
+    ).toThrow(ValidationError);
+  });
+
   describe('refusals change nothing', () => {
     function placed() {
       const app = clocked();

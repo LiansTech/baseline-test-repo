@@ -90,6 +90,7 @@ export class OrderService {
     if (order.status !== 'pending') {
       throw new ConflictError(`order ${id} is ${order.status}; only a pending order can be paid`);
     }
+    this.#peaks.delete(id); // only a pending order can change, so peaks are done
     return this.#update(order, { status: 'paid' });
   }
 
@@ -97,6 +98,7 @@ export class OrderService {
   cancel(id: string): Order {
     const order = this.#stored(id);
     for (const line of order.lines) this.#deps.inventory.release(line.sku, line.quantity);
+    this.#peaks.delete(id);
     return this.#update(order, { status: 'cancelled' });
   }
 
@@ -147,11 +149,13 @@ export class OrderService {
       else if (delta < 0) this.#deps.inventory.release(sku, -delta);
     }
 
-    // A SKU taken off the order loses its peak: adding it back is a new line.
-    this.#peaks.set(
-      id,
-      new Map(lines.map((line) => [line.sku, Math.max(peak(line.sku), line.quantity)])),
-    );
+    // Keep the peak of a SKU taken off the order too: the cap is the most the
+    // order has ever held, even if the SKU is later added back.
+    const nextPeaks = new Map(peaks);
+    for (const line of [...order.lines, ...lines]) {
+      nextPeaks.set(line.sku, Math.max(nextPeaks.get(line.sku) ?? 0, line.quantity));
+    }
+    this.#peaks.set(id, nextPeaks);
     return this.#update(order, { lines, ...totals(lines, this.#deps.taxRateBasisPoints) });
   }
 
