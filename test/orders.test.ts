@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
 import { ConflictError, NotFoundError, ValidationError } from '../src/errors.ts';
+import type { NewOrder } from '../src/orders.ts';
 import { TEST_SEED } from './helpers.ts';
 
 function services() {
@@ -74,6 +75,34 @@ describe('OrderService.create', () => {
       ValidationError,
     );
     expect(() => orders.create({ lines: [{ sku: 'nope', quantity: 1 }] })).toThrow(NotFoundError);
+  });
+
+  it('reports bad input with the same details as the HTTP edge', () => {
+    const { orders } = services();
+    const caught = (input: unknown) => {
+      try {
+        orders.create(input as NewOrder);
+      } catch (err) {
+        expect(err).toBeInstanceOf(ValidationError);
+        return (err as ValidationError).details;
+      }
+      throw new Error('expected create to throw');
+    };
+    expect(caught({ lines: [] })).toEqual([{ path: 'lines', message: 'must have at least one line' }]);
+    expect(caught({})).toEqual([{ path: 'lines', message: 'must be a list of order lines' }]);
+    expect(caught({ lines: [{ sku: 'A', quantity: 0 }] })).toEqual([
+      { path: 'lines[0].quantity', message: 'must be a positive whole number' },
+    ]);
+    expect(orders.list()).toHaveLength(0);
+  });
+});
+
+describe('OrderService lookups', () => {
+  it('throws NotFoundError for an unknown order', () => {
+    const { orders } = services();
+    expect(() => orders.get('ord_99')).toThrow(NotFoundError);
+    expect(() => orders.pay('ord_99')).toThrow(NotFoundError);
+    expect(() => orders.cancel('ord_99')).toThrow(NotFoundError);
   });
 });
 
