@@ -47,6 +47,7 @@ describe('HTTP API', () => {
     expect((await request('POST', '/orders/ord_1/cancel')).body).toMatchObject({
       status: 'cancelled',
     });
+    expect((await request('POST', '/orders/ord_1/cancel')).status).toBe(409);
   });
 
   it('maps errors to status codes', async () => {
