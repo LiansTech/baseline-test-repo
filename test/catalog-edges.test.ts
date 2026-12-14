@@ -35,7 +35,7 @@ describe('Catalog edge cases', () => {
   });
 
   it('list() returns copies', () => {
-    const catalog = new Catalog([apple]);
+    const catalog = new Catalog([{ ...apple }]);
     const [listed] = catalog.list();
     listed!.priceCents = 1;
     listed!.active = false;
