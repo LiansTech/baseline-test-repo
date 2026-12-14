@@ -48,6 +48,7 @@ describe('DEMO_SEED', () => {
     const productSkus = DEMO_SEED.products.map((p) => p.sku);
     const stockSkus = DEMO_SEED.stock.map((s) => s.sku);
     expect(new Set(productSkus).size).toBe(productSkus.length);
+    expect(new Set(stockSkus).size).toBe(stockSkus.length);
     for (const sku of stockSkus) expect(productSkus).toContain(sku);
     for (const sku of productSkus) expect(stockSkus).toContain(sku);
   });
