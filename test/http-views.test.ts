@@ -31,12 +31,17 @@ describe('HTTP views', () => {
     expect(first.status).toBe(201);
     expect(await availableOfA(request)).toBe(7);
 
-    expect((await request('POST', `/orders/${String(first.body.id)}/pay`)).status).toBe(200);
+    const paid = await request('POST', `/orders/${String(first.body.id)}/pay`);
+    expect(paid.status).toBe(200);
+    expect(paid.body.status).toBe('paid');
     expect(await availableOfA(request)).toBe(7);
 
     const second = await request('POST', '/orders', { lines: [{ sku: 'A', quantity: 2 }] });
+    expect(second.status).toBe(201);
     expect(await availableOfA(request)).toBe(5);
-    expect((await request('POST', `/orders/${String(second.body.id)}/cancel`)).status).toBe(200);
+    const cancelled = await request('POST', `/orders/${String(second.body.id)}/cancel`);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.status).toBe('cancelled');
     expect(await availableOfA(request)).toBe(7);
   });
 
