@@ -73,6 +73,36 @@ describe('OrderService timestamps under an injected clock', () => {
     expect(created).toBeLessThanOrEqual(after);
     expect(order).toMatchObject({ updatedAt: order.createdAt });
   });
+
+  it('reads the clock exactly once per create, pay and cancel', () => {
+    // Every read moves the clock forward a second, so two reads within one
+    // operation would show up as mismatched timestamps and an extra call.
+    let calls = 0;
+    const now = () => new Date(Date.parse(START) + 1000 * calls++);
+    const app = createApp({ seed: structuredClone(TEST_SEED), now });
+
+    const order = app.orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    expect(calls).toBe(1);
+    expect(order).toMatchObject({ createdAt: START, updatedAt: START });
+
+    const paid = app.orders.pay(order.id);
+    expect(calls).toBe(2);
+    expect(paid).toMatchObject({ createdAt: START, updatedAt: '2026-01-01T12:00:01.000Z' });
+
+    const other = app.orders.create({ lines: [{ sku: 'A', quantity: 1 }] });
+    expect(calls).toBe(3);
+    expect(other).toMatchObject({
+      createdAt: '2026-01-01T12:00:02.000Z',
+      updatedAt: '2026-01-01T12:00:02.000Z',
+    });
+
+    const cancelled = app.orders.cancel(other.id);
+    expect(calls).toBe(4);
+    expect(cancelled).toMatchObject({
+      createdAt: '2026-01-01T12:00:02.000Z',
+      updatedAt: '2026-01-01T12:00:03.000Z',
+    });
+  });
 });
 
 describe('OrderService ids', () => {
