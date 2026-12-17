@@ -51,8 +51,10 @@ export const DEMO_SEED: Seed = {
 export function createApp(options: AppOptions = {}): App {
   const seed = options.seed ?? { products: [], stock: [] };
   const catalog = new Catalog(seed.products);
+  // Only a product already in the catalog can be given stock: a SKU stocked
+  // first could be added as a kit later, leaving that kit with stock of its own.
   const inventory = new Inventory(seed.stock, (sku) => {
-    if (catalog.find(sku)?.components) {
+    if (catalog.get(sku).components) {
       throw new ValidationError(`${sku} is a kit; it holds no stock of its own`);
     }
   });

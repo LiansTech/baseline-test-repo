@@ -56,6 +56,21 @@ describe('kit availability', () => {
     expect(inventory.levels().map((l) => l.sku)).toEqual(['MUG', 'STK', 'TEE']);
     expect(inventory.receive('MUG', 1).onHand).toBe(6);
   });
+
+  it('refuses stock for a SKU not in the catalog, which could become a kit later', () => {
+    const seed = structuredClone(KIT_SEED);
+    seed.products = seed.products.filter((p) => p.sku !== 'GIFT');
+    const { catalog, inventory } = createApp({ seed });
+    expect(() => inventory.receive('GIFT', 4)).toThrow(NotFoundError);
+
+    const gift = KIT_SEED.products.find((p) => p.sku === 'GIFT')!;
+    catalog.add(gift);
+    expect(inventory.level('GIFT').onHand).toBe(0);
+    expect(available(gift, inventory, catalog)).toBe(3);
+
+    seed.stock.push({ sku: 'GIFT', onHand: 4 });
+    expect(() => createApp({ seed })).toThrow(NotFoundError);
+  });
 });
 
 describe('ordering kits', () => {
