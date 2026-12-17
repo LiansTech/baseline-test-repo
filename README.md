@@ -7,8 +7,9 @@ placed and gives it back when it is cancelled. Everything is in memory.
 A product that lists `components: [{ "sku", "quantity" }]` is a kit, such as a
 gift set of one mug and two sticker packs. A kit holds no stock of its own: its
 `available` is the number of whole kits its components make up, and ordering
-one reserves its components. Kits are added like any other product, after the
-products they are made of; a kit can't contain another kit.
+one reserves its components. Once a component is no longer sold, the kit has
+none `available` and can't be ordered. Kits are added like any other product,
+after the products they are made of; a kit can't contain another kit.
 
 ```sh
 pnpm install
