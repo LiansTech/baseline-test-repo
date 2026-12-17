@@ -17,9 +17,18 @@ function assertQuantity(quantity: number): void {
 /** Stock per SKU. An order reserves units when it is placed and releases them if cancelled. */
 export class Inventory {
   #levels = new Map<string, StockLevel>();
+  #assertStockable: (sku: string) => void;
 
-  constructor(levels: Array<{ sku: string; onHand: number }> = []) {
-    for (const { sku, onHand } of levels) this.#levels.set(sku, { sku, onHand, reserved: 0 });
+  /** `assertStockable` throws for a SKU that can't be given stock, such as a kit. */
+  constructor(
+    levels: Array<{ sku: string; onHand: number }> = [],
+    assertStockable: (sku: string) => void = () => {},
+  ) {
+    this.#assertStockable = assertStockable;
+    for (const { sku, onHand } of levels) {
+      assertStockable(sku);
+      this.#levels.set(sku, { sku, onHand, reserved: 0 });
+    }
   }
 
   /** A copy of `sku`'s level; a SKU never stocked has none of anything. */
@@ -42,6 +51,7 @@ export class Inventory {
 
   receive(sku: string, quantity: number): StockLevel {
     assertQuantity(quantity);
+    this.#assertStockable(sku);
     const level = this.#level(sku);
     level.onHand += quantity;
     return { ...level };

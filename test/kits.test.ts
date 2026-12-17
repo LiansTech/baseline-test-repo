@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.ts';
-import { ConflictError, ValidationError } from '../src/errors.ts';
+import { ConflictError, NotFoundError, ValidationError } from '../src/errors.ts';
 import { available } from '../src/kits.ts';
 import { KIT_SEED } from './helpers.ts';
 
@@ -48,6 +48,13 @@ describe('kit availability', () => {
     const seed = structuredClone(KIT_SEED);
     seed.stock.push({ sku: 'GIFT', onHand: 4 });
     expect(() => createApp({ seed })).toThrow(ValidationError);
+  });
+
+  it('refuses to receive stock for a kit, but not for its components', () => {
+    const { inventory } = services();
+    expect(() => inventory.receive('GIFT', 4)).toThrow(ValidationError);
+    expect(inventory.levels().map((l) => l.sku)).toEqual(['MUG', 'STK', 'TEE']);
+    expect(inventory.receive('MUG', 1).onHand).toBe(6);
   });
 });
 
@@ -116,9 +123,22 @@ describe('ordering kits', () => {
           { sku: 'GIFT', quantity: 1 },
         ],
       }),
-    ).toThrow(new ValidationError('product GIFT contains MUG, which is no longer sold'));
+    ).toThrow(new ConflictError('product GIFT contains MUG, which is no longer sold'));
     expect(reserved(inventory)).toEqual({ MUG: 0, STK: 0, TEE: 0 });
     expect(orders.list()).toHaveLength(0);
+  });
+
+  it('reports a bad line before a kit whose component is no longer sold', () => {
+    const { orders, catalog } = services();
+    catalog.deactivate('MUG');
+    expect(() =>
+      orders.create({
+        lines: [
+          { sku: 'GIFT', quantity: 1 },
+          { sku: 'NOPE', quantity: 1 },
+        ],
+      }),
+    ).toThrow(NotFoundError);
   });
 
   it("releases a kit's components when another line can't be reserved", () => {
@@ -149,6 +169,20 @@ describe('ordering kits', () => {
     orders.cancel(id);
     expect(reserved(inventory)).toEqual({ MUG: 0, STK: 0, TEE: 0 });
     expect(available(catalog.get('GIFT'), inventory, catalog)).toBe(3);
+  });
+
+  it('gives the components back only once when cancelled twice', () => {
+    const { orders, inventory } = services();
+    const { id } = orders.create({ lines: [{ sku: 'GIFT', quantity: 2 }] });
+    orders.create({
+      lines: [
+        { sku: 'MUG', quantity: 2 },
+        { sku: 'STK', quantity: 3 },
+      ],
+    });
+    orders.cancel(id);
+    expect(() => orders.cancel(id)).toThrow(ConflictError);
+    expect(reserved(inventory)).toEqual({ MUG: 2, STK: 3, TEE: 0 });
   });
 
   it("keeps the order's own copy of the components", () => {

@@ -93,6 +93,16 @@ describe('OrderService lifecycle', () => {
     expect(inventory.available('B')).toBe(3);
   });
 
+  it('cancels a paid order, and no order twice', () => {
+    const { orders, inventory } = services();
+    const { id } = orders.create({ lines: [{ sku: 'B', quantity: 1 }] });
+    orders.create({ lines: [{ sku: 'B', quantity: 2 }] });
+    orders.pay(id);
+    expect(orders.cancel(id).status).toBe('cancelled');
+    expect(() => orders.cancel(id)).toThrow(ConflictError);
+    expect(inventory.available('B')).toBe(1);
+  });
+
   it('lists orders oldest first', () => {
     const { orders } = services();
     orders.create({ lines: [{ sku: 'A', quantity: 1 }] });

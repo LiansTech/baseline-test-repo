@@ -119,6 +119,6 @@ describe('HTTP API', () => {
     }>;
     expect(products.find((p) => p.sku === 'GIFT')).toMatchObject({ available: 0 });
     const refused = await request('POST', '/orders', { lines: [{ sku: 'GIFT', quantity: 1 }] });
-    expect(refused.status).toBe(400);
+    expect(refused.status).toBe(409);
   });
 });

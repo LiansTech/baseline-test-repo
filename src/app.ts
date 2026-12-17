@@ -51,12 +51,11 @@ export const DEMO_SEED: Seed = {
 export function createApp(options: AppOptions = {}): App {
   const seed = options.seed ?? { products: [], stock: [] };
   const catalog = new Catalog(seed.products);
-  for (const { sku } of seed.stock) {
+  const inventory = new Inventory(seed.stock, (sku) => {
     if (catalog.find(sku)?.components) {
       throw new ValidationError(`${sku} is a kit; it holds no stock of its own`);
     }
-  }
-  const inventory = new Inventory(seed.stock);
+  });
   const orders = new OrderService({
     catalog,
     inventory,

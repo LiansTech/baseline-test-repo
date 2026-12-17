@@ -42,7 +42,7 @@ Node 23.6 or later runs the TypeScript sources directly.
 | `POST /orders`            | Places an order: `{ "lines": [{ "sku", "quantity" }] }` |
 | `GET /orders/:id`         | One order                                  |
 | `POST /orders/:id/pay`    | Marks a pending order paid                 |
-| `POST /orders/:id/cancel` | Cancels an order and releases its stock    |
+| `POST /orders/:id/cancel` | Cancels a pending or paid order and releases its stock |
 
 Errors come back as `{ "error": "<message>" }` with 400 for a bad request,
 404 for something missing, 409 for a clash with the current state.
